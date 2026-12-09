@@ -933,80 +933,20 @@ def seed_casos_clinicos(
 def seed_estadisticas_modelos(
     db: Session, modelos: dict[str, models.ModeloMLORM]
 ) -> None:
-    """Siembra métricas de producción agregadas en rm_estadisticas_modelo."""
-    logger.info("Sembrando Métricas de Producción en rm_estadisticas_modelo...")
+    """
+    Sincroniza rm_estadisticas_modelo recalculando dinámicamente
+    a partir de los diagnósticos reales presentes en la base de datos.
+    Cero cifras hardcodeadas.
+    """
+    from app.infrastructure.read_model.estadisticas_repo import (
+        RMEstadisticasModeloRepository,
+    )
 
-    stats_data = [
-        {
-            "modelo": modelos["yolo_v8n"],
-            "total_diagnosticos": 142,
-            "total_validados": 131,
-            "total_rechazados": 11,
-            "tasa_validacion": 0.9225,
-            "tasa_segunda_opinion": 0.0845,
-        },
-        {
-            "modelo": modelos["yolo_v8s"],
-            "total_diagnosticos": 35,
-            "total_validados": 33,
-            "total_rechazados": 2,
-            "tasa_validacion": 0.9428,
-            "tasa_segunda_opinion": 0.0571,
-        },
-        {
-            "modelo": modelos["svm_hog"],
-            "total_diagnosticos": 60,
-            "total_validados": 46,
-            "total_rechazados": 14,
-            "tasa_validacion": 0.7667,
-            "tasa_segunda_opinion": 0.3000,
-        },
-        {
-            "modelo": modelos["rf_texture"],
-            "total_diagnosticos": 50,
-            "total_validados": 41,
-            "total_rechazados": 9,
-            "tasa_validacion": 0.8200,
-            "tasa_segunda_opinion": 0.2200,
-        },
-        {
-            "modelo": modelos["mobilenet_v3"],
-            "total_diagnosticos": 40,
-            "total_validados": 34,
-            "total_rechazados": 6,
-            "tasa_validacion": 0.8500,
-            "tasa_segunda_opinion": 0.1750,
-        },
-    ]
-
-    for item in stats_data:
-        m = item["modelo"]
-        sid = gen_uuid("rm_stats", str(m.id))
-        obj = db.query(models.RMEstadisticasModeloORM).filter_by(modelo_ml_id=m.id).first()
-        if not obj:
-            obj = models.RMEstadisticasModeloORM(
-                id=sid,
-                modelo_ml_id=m.id,
-                nombre_modelo=m.nombre,
-                version=m.version,
-                total_diagnosticos=item["total_diagnosticos"],
-                total_validados=item["total_validados"],
-                total_rechazados=item["total_rechazados"],
-                tasa_validacion=item["tasa_validacion"],
-                tasa_segunda_opinion=item["tasa_segunda_opinion"],
-                updated_at=NOW,
-            )
-            db.add(obj)
-        else:
-            obj.total_diagnosticos = item["total_diagnosticos"]
-            obj.total_validados = item["total_validados"]
-            obj.total_rechazados = item["total_rechazados"]
-            obj.tasa_validacion = item["tasa_validacion"]
-            obj.tasa_segunda_opinion = item["tasa_segunda_opinion"]
-            obj.updated_at = NOW
-
+    logger.info("Recalculando Métricas de Producción dinámicamente en rm_estadisticas_modelo...")
+    repo = RMEstadisticasModeloRepository(db)
+    resultados = repo.recalcular_todos()
     db.commit()
-    logger.info("  %d estadísticas de modelos en producción listas.", len(stats_data))
+    logger.info("  %d estadísticas de modelos sincronizadas desde datos reales.", len(resultados))
 
 
 def main() -> None:

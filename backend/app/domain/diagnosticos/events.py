@@ -79,8 +79,9 @@ class DiagnosticoValidado(DomainEvent):
     """
     Evento emitido cuando un odontólogo valida el diagnóstico.
 
-    Dispara: DELETE en rm_cola_revision + INSERT en rm_historial_paciente
-             + UPDATE en rm_estadisticas_modelo.
+    Dispara: DELETE en rm_cola_revision + UPDATE en rm_historial_paciente
+             + recálculo idempotente en rm_estadisticas_modelo
+             + INSERT en auditoria_diagnosticos.
 
     Attributes
     ----------
@@ -88,11 +89,15 @@ class DiagnosticoValidado(DomainEvent):
     estudio_id : UUID
     paciente_id : UUID
     odontologo_id : UUID
+    estado_anterior : str
+    notas : str | None
     """
     diagnostico_id: UUID
     estudio_id: UUID
     paciente_id: UUID
     odontologo_id: UUID
+    estado_anterior: str = "SUGERIDO_IA"
+    notas: str | None = None
 
     def __init__(
         self,
@@ -100,12 +105,16 @@ class DiagnosticoValidado(DomainEvent):
         estudio_id: UUID,
         paciente_id: UUID,
         odontologo_id: UUID,
+        estado_anterior: str = "SUGERIDO_IA",
+        notas: str | None = None,
     ) -> None:
         super().__init__()
         self.diagnostico_id = diagnostico_id
         self.estudio_id = estudio_id
         self.paciente_id = paciente_id
         self.odontologo_id = odontologo_id
+        self.estado_anterior = estado_anterior
+        self.notas = notas
 
 
 @dataclass
@@ -113,8 +122,9 @@ class DiagnosticoRechazado(DomainEvent):
     """
     Evento emitido cuando un odontólogo rechaza el diagnóstico.
 
-    Dispara: DELETE en rm_cola_revision + INSERT en rm_historial_paciente
-             + UPDATE en rm_estadisticas_modelo.
+    Dispara: DELETE en rm_cola_revision + UPDATE en rm_historial_paciente
+             + recálculo idempotente en rm_estadisticas_modelo
+             + INSERT en auditoria_diagnosticos.
 
     Attributes
     ----------
@@ -123,12 +133,14 @@ class DiagnosticoRechazado(DomainEvent):
     paciente_id : UUID
     odontologo_id : UUID
     motivo : str
+    estado_anterior : str
     """
     diagnostico_id: UUID
     estudio_id: UUID
     paciente_id: UUID
     odontologo_id: UUID
     motivo: str
+    estado_anterior: str = "SUGERIDO_IA"
 
     def __init__(
         self,
@@ -137,6 +149,7 @@ class DiagnosticoRechazado(DomainEvent):
         paciente_id: UUID,
         odontologo_id: UUID,
         motivo: str,
+        estado_anterior: str = "SUGERIDO_IA",
     ) -> None:
         super().__init__()
         self.diagnostico_id = diagnostico_id
@@ -144,6 +157,7 @@ class DiagnosticoRechazado(DomainEvent):
         self.paciente_id = paciente_id
         self.odontologo_id = odontologo_id
         self.motivo = motivo
+        self.estado_anterior = estado_anterior
 
 
 @dataclass

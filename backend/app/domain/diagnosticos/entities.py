@@ -305,6 +305,7 @@ class Diagnostico(AggregateRoot):
         if not notas or not notas.strip():
             raise DomainException("Las notas de validación no pueden estar vacías.")
 
+        estado_anterior = self.estado.value
         self.estado = EstadoDiagnostico(value="VALIDADO")
         self.odontologo = odontologo
         self.notas_validacion = notas
@@ -316,6 +317,8 @@ class Diagnostico(AggregateRoot):
                 estudio_id=self.estudio_id,
                 paciente_id=self.paciente_id,
                 odontologo_id=odontologo.id,
+                estado_anterior=estado_anterior,
+                notas=notas,
             )
         )
 
@@ -351,6 +354,7 @@ class Diagnostico(AggregateRoot):
         if not motivo or not motivo.strip():
             raise DomainException("El motivo de rechazo no puede estar vacío.")
 
+        estado_anterior = self.estado.value
         self.estado = EstadoDiagnostico(value="RECHAZADO")
         self.odontologo = odontologo
         self.motivo_rechazo = motivo
@@ -363,6 +367,7 @@ class Diagnostico(AggregateRoot):
                 paciente_id=self.paciente_id,
                 odontologo_id=odontologo.id,
                 motivo=motivo,
+                estado_anterior=estado_anterior,
             )
         )
 

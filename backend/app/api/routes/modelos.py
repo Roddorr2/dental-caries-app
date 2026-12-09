@@ -5,7 +5,7 @@ Router FastAPI para el recurso Modelo ML.
 
 Endpoints:
     GET /modelos                    → listar modelos registrados
-    GET /modelos/{id}/estadisticas  → estadísticas de producción
+    GET /modelos/{id}/estadisticas  → estadísticas dinámicas de producción
 """
 
 from uuid import UUID
@@ -37,10 +37,7 @@ def listar_modelos(
     list[ModeloResponse]
         Lista de modelos con sus métricas de entrenamiento.
     """
-    from app.infrastructure.database.models.diagnostico_model import ModeloMLORM
-    from app.core.config.dependencies import get_db
-    # Acceso directo al ORM para datos completos no cubiertos por RegistroModeloML
-    rows = repo._db.query(ModeloMLORM).order_by(ModeloMLORM.tipo).all()
+    rows = repo.list_all_orm()
     return [
         ModeloResponse(
             id=r.id,
@@ -60,30 +57,38 @@ def listar_modelos(
 @router.get(
     "/{modelo_id}/estadisticas",
     response_model=list[EstadisticasResponse],
-    summary="Estadísticas de producción de un modelo",
+    summary="Estadísticas dinámicas de producción de un modelo",
 )
 def estadisticas_modelo(
     modelo_id: UUID,
     db: DBSession,
 ):
     """
-    Retorna estadísticas de rendimiento de un modelo en producción.
-
-    Calculadas sobre diagnósticos reales validados por odontólogos.
-    Lee desde rm_estadisticas_modelo (read model CQRS).
+    Retorna estadísticas dinámicas de rendimiento de un modelo en producción,
+    calculadas directamente sobre diagnósticos e inferencias reales.
 
     Parameters
     ----------
     modelo_id : UUID
-        ID del modelo. Retorna solo ese modelo.
+        ID del modelo en `modelos_ml`.
 
     Returns
     -------
     list[EstadisticasResponse]
         Estadísticas del modelo.
+
+    Raises
+    ------
+    HTTPException 404
+        Si el modelo ML no existe.
     """
     servicio = ServicioDiagnostico(db)
     resultados = servicio.obtener_estadisticas_modelo(
         ObtenerEstadisticasModeloQuery(modelo_ml_id=modelo_id)
     )
+    if not resultados:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Modelo ML con ID '{modelo_id}' no encontrado.",
+        )
     return [EstadisticasResponse(**r) for r in resultados]

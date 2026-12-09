@@ -47,7 +47,8 @@ _WORKER_ID = socket.gethostname()
 
 def _build_servicio(db: Session) -> ServicioAnalisisImagenologico:
     """
-    Construye ServicioAnalisisImagenologico con todos sus repositorios.
+    Construye ServicioAnalisisImagenologico con todos sus repositorios
+    y un InMemoryEventBus ligado a la sesión del worker.
 
     Parameters
     ----------
@@ -59,11 +60,18 @@ def _build_servicio(db: Session) -> ServicioAnalisisImagenologico:
     ServicioAnalisisImagenologico
         Servicio listo para usar.
     """
+    from app.infrastructure.events.event_bus import InMemoryEventBus
+    from app.infrastructure.events.registry import registrar_handlers
+
+    bus = InMemoryEventBus()
+    registrar_handlers(bus, db)
+
     return ServicioAnalisisImagenologico(
         estudio_repo=SQLAlchemyEstudioRepository(db),
         inferencia_repo=SQLAlchemyInferenciaRepository(db),
         diagnostico_repo=SQLAlchemyDiagnosticoRepository(db),
         modelo_repo=SQLAlchemyModeloMLRepository(db),
+        event_bus=bus,
     )
 
 

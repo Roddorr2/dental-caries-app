@@ -63,6 +63,21 @@ class SQLAlchemyModeloMLRepository:
         )
         return [self._to_vo(row) for row in rows]
 
+    def list_all_orm(self) -> list[ModeloMLORM]:
+        """
+        Retorna los registros completos de ModeloMLORM ordenados por
+        prioridad de producción y tipo algorítmico para lectura de catálogo.
+        """
+        return (
+            self._db.query(ModeloMLORM)
+            .order_by(
+                ModeloMLORM.aprobado_produccion.desc(),
+                ModeloMLORM.tipo,
+                ModeloMLORM.created_at.desc(),
+            )
+            .all()
+        )
+
     def save(self, orm_data: ModeloMLORM) -> None:
         """
         Persiste un ModeloMLORM directamente.

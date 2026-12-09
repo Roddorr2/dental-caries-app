@@ -1,10 +1,11 @@
 """
 modelo_schemas.py
 =================
-DTOs Pydantic para el recurso Modelo ML.
+DTOs Pydantic para los recursos Modelo ML y Métricas del Sistema.
 
-ModeloResponse       → response body GET /modelos
-EstadisticasResponse → response body GET /modelos/{id}/estadisticas
+ModeloResponse           → response body GET /modelos
+EstadisticasResponse     → response body GET /modelos/{id}/estadisticas
+MetricasSistemaResponse  → response body GET /metricas/sistema
 """
 
 from datetime import datetime
@@ -12,30 +13,10 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+
 class ModeloResponse(BaseModel):
     """
     Response body para un modelo ML registrado.
-
-    Attributes
-    ----------
-    id : UUID
-        Identificador único del modelo.
-    nombre : str
-        Nombre del modelo.
-    version : str
-        Versión del modelo.
-    tipo : str
-        Tipo: YOLO | SVM | RANDOM_FOREST | MOBILENET | EFFICIENTNET.
-    f1_score : float
-        F1-Score en el set de validación.
-    precision_score : float
-        Precision en el set de validación.
-    recall_score : float
-        Recall en el set de validación.
-    aprobado_produccion : bool
-        True si está habilitado para producción (f1 >= 0.85).
-    created_at : datetime
-        Timestamp de registro.
     """
 
     id: UUID
@@ -53,37 +34,89 @@ class ModeloResponse(BaseModel):
 
 class EstadisticasResponse(BaseModel):
     """
-    Response body para estadísticas de un modelo ML en producción.
+    Response body para estadísticas dinámicas de un modelo ML en producción.
 
-    Calculadas sobre diagnósticos reales validados por odontólogos.
-
-    Attributes
-    ----------
-    modelo_ml_id : UUID
-        ID del modelo.
-    nombre_modelo : str
-        Nombre del modelo.
-    version : str
-        Versión del modelo.
-    total_diagnosticos : int
-        Total de diagnósticos generados.
-    total_validados : int
-        Total de diagnósticos validados por odontólogos.
-    total_rechazados : int
-        Total de diagnósticos rechazados.
-    tasa_validacion : float
-        Tasa de validación (validados / total).
-    tasa_segunda_opinion : float
-        Tasa de casos con confianza BAJA que requirieron segunda opinión.
+    Fórmulas clínicas garantizadas:
+    - tasa_validacion = total_validados / (total_validados + total_rechazados)
+    - tasa_segunda_opinion = total_segunda_opinion / total_diagnosticos
     """
 
     modelo_ml_id: UUID
     nombre_modelo: str
     version: str
     total_diagnosticos: int
+    total_pendientes: int = 0
     total_validados: int
     total_rechazados: int
+    total_revisados: int = 0
+    total_segunda_opinion: int = 0
     tasa_validacion: float
     tasa_segunda_opinion: float
+    confianza_promedio: float | None = None
+    total_inferencias: int = 0
+    inferencias_completadas: int = 0
+    inferencias_fallidas: int = 0
+    tasa_exito_inferencias: float = 0.0
+    latencia_promedio_ms: float | None = None
+    latencia_p95_ms: float | None = None
 
     model_config = {"from_attributes": True}
+
+
+class ResumenClinicoMetrics(BaseModel):
+    pacientes_totales: int
+    pacientes_activos: int
+    estudios_totales: int
+    estudios_pendientes: int
+    estudios_en_analisis: int
+    estudios_procesados: int
+    imagenes_totales: int
+
+
+class ResumenDiagnosticosMetrics(BaseModel):
+    total_generados: int
+    total_pendientes: int
+    total_en_revision: int
+    total_validados: int
+    total_rechazados: int
+    total_revisados: int
+    total_segunda_opinion: int
+    tasa_validacion: float
+    tasa_segunda_opinion: float
+    confianza_promedio: float | None = None
+    tiempo_validacion_promedio_min: float | None = None
+
+
+class RendimientoIAMetrics(BaseModel):
+    total_inferencias: int
+    completadas: int
+    fallidas: int
+    en_proceso: int
+    pendientes: int
+    tasa_exito: float
+    latencia_promedio_ms: float | None = None
+    latencia_p95_ms: float | None = None
+    sla_cpu_cumplido: bool | None = None
+    sla_gpu_cumplido: bool | None = None
+
+
+class AuditoriaMetrics(BaseModel):
+    total_eventos_auditoria: int
+    odontologos_autorizados: int
+    modelos_registrados: int
+    modelos_produccion: int
+
+
+class MetricasSistemaResponse(BaseModel):
+    """
+    Response body para métricas globales dinámicas del sistema CDSS.
+    """
+
+    generado_en: datetime
+    resumen_clinico: ResumenClinicoMetrics
+    resumen_diagnosticos: ResumenDiagnosticosMetrics
+    rendimiento_ia: RendimientoIAMetrics
+    distribucion_confianza: dict[str, int]
+    distribucion_severidad: dict[str, int]
+    distribucion_patologias: dict[str, int]
+    auditoria: AuditoriaMetrics

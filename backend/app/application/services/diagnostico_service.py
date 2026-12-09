@@ -126,9 +126,10 @@ class ServicioDiagnostico:
 
     def obtener_estadisticas_modelo(self, query: ObtenerEstadisticasModeloQuery) -> list[dict]:
         """
-        Retorna métricas de rendimiento de modelos ML en producción.
+        Retorna métricas dinámicas de rendimiento de modelos ML en producción.
 
-        Lee desde rm_estadisticas_modelo.
+        Calcula estadísticas clínicas y telemetría de inferencia en vivo
+        mediante RMEstadisticasModeloRepository.
 
         Parameters
         ----------
@@ -138,30 +139,28 @@ class ServicioDiagnostico:
         Returns
         -------
         list[dict]
-            Lista de estadísticas por modelo.
+            Lista de estadísticas detalladas por modelo.
         """
-        q = self._db.query(RMEstadisticasModeloORM)
+        from app.infrastructure.read_model.estadisticas_repo import (
+            RMEstadisticasModeloRepository,
+        )
 
+        repo = RMEstadisticasModeloRepository(self._db)
         if query.modelo_ml_id is not None:
-            q = q.filter(
-                RMEstadisticasModeloORM.modelo_ml_id == query.modelo_ml_id
-            )
+            detalle = repo.obtener_estadisticas_detalladas(query.modelo_ml_id)
+            return [detalle] if detalle is not None else []
+        return repo.obtener_estadisticas_todos_detalladas()
 
-        rows = q.order_by(RMEstadisticasModeloORM.nombre_modelo).all()
+    def obtener_metricas_sistema(self, query=None) -> dict:
+        """
+        Retorna métricas globales dinámicas del sistema CDSS.
+        """
+        from app.infrastructure.read_model.estadisticas_repo import (
+            RMEstadisticasModeloRepository,
+        )
 
-        return [
-            {
-                "modelo_ml_id": str(r.modelo_ml_id),
-                "nombre_modelo": r.nombre_modelo,
-                "version": r.version,
-                "total_diagnosticos": r.total_diagnosticos,
-                "total_validados": r.total_validados,
-                "total_rechazados": r.total_rechazados,
-                "tasa_validacion": r.tasa_validacion,
-                "tasa_segunda_opinion": r.tasa_segunda_opinion,
-            }
-            for r in rows
-        ]
+        repo = RMEstadisticasModeloRepository(self._db)
+        return repo.obtener_metricas_globales()
 
     def buscar_casos_similares(self, query: BuscarCasosSimilaresQuery) -> list[dict]:
         """

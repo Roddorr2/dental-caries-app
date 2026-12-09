@@ -46,11 +46,13 @@ class ServicioAnalisisImagenologico:
         inferencia_repo: IInferenciaRepository,
         diagnostico_repo: IDiagnosticoRepository,
         modelo_repo: SQLAlchemyModeloMLRepository,
+        event_bus=None,
     ) -> None:
         self._estudio_repo = estudio_repo
         self._inferencia_repo = inferencia_repo
         self._diagnostico_repo = diagnostico_repo
         self._modelo_repo = modelo_repo
+        self._event_bus = event_bus
 
     def iniciar_inferencia(
         self,
@@ -155,6 +157,10 @@ class ServicioAnalisisImagenologico:
 
         estudio.marcar_como_procesado()
         self._estudio_repo.save(estudio)
+
+        if self._event_bus is not None and diagnostico.events:
+            self._event_bus.publish(diagnostico.events)
+            diagnostico.clear_events()
 
         return diagnostico.id
 

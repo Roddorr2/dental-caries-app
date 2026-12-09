@@ -29,11 +29,13 @@ from app.application.services.diagnostico_service import ServicioDiagnostico
 from app.core.config.dependencies import (
     DBSession,
     get_diagnostico_repository,
+    get_event_bus,
     get_odontologo_repository,
 )
 from app.domain.diagnosticos.value_objects import DiagnosticoId
 from app.domain.estudios.value_objects import EstudioId
 from app.domain.shared.domain_exception import DomainException
+from app.infrastructure.events.event_bus import InMemoryEventBus
 from app.infrastructure.repositories.diagnostico_repo import SQLAlchemyDiagnosticoRepository
 from app.infrastructure.repositories.odontologo_repo import SQLAlchemyOdontologoRepository
 
@@ -199,6 +201,7 @@ def validar_diagnostico(
     db: DBSession,
     diagnostico_repo: SQLAlchemyDiagnosticoRepository = Depends(get_diagnostico_repository),
     odontologo_repo: SQLAlchemyOdontologoRepository = Depends(get_odontologo_repository),
+    event_bus: InMemoryEventBus = Depends(get_event_bus),
 ):
     """
     El odontólogo valida un diagnóstico sugerido por IA.
@@ -218,7 +221,11 @@ def validar_diagnostico(
         Si el dominio rechaza la operación.
     """
     try:
-        handler = ValidarDiagnosticoHandler(diagnostico_repo, odontologo_repo)
+        handler = ValidarDiagnosticoHandler(
+            diagnostico_repo,
+            odontologo_repo,
+            event_bus=event_bus,
+        )
         handler.handle(
             ValidarDiagnosticoCommand(
                 diagnostico_id=diagnostico_id,
@@ -244,6 +251,7 @@ def rechazar_diagnostico(
     db: DBSession,
     diagnostico_repo: SQLAlchemyDiagnosticoRepository = Depends(get_diagnostico_repository),
     odontologo_repo: SQLAlchemyOdontologoRepository = Depends(get_odontologo_repository),
+    event_bus: InMemoryEventBus = Depends(get_event_bus),
 ):
     """
     El odontólogo rechaza un diagnóstico sugerido por IA.
@@ -263,7 +271,11 @@ def rechazar_diagnostico(
         Si el dominio rechaza la operación.
     """
     try:
-        handler = RechazarDiagnosticoHandler(diagnostico_repo, odontologo_repo)
+        handler = RechazarDiagnosticoHandler(
+            diagnostico_repo,
+            odontologo_repo,
+            event_bus=event_bus,
+        )
         handler.handle(
             RechazarDiagnosticoCommand(
                 diagnostico_id=diagnostico_id,

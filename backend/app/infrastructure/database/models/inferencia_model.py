@@ -52,6 +52,7 @@ class InferenciaIAORM(Base):
         PGUUID(as_uuid=True),
         ForeignKey("modelos_ml.id", ondelete="RESTRICT"),
         nullable=False,
+        index=True,
     )
     estado: Mapped[str] = mapped_column(
         SAEnum(
