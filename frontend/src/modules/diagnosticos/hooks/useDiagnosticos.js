@@ -25,6 +25,8 @@ export function useValidarDiagnostico() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['diagnostico', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['cola_revision'] });
+      queryClient.invalidateQueries({ queryKey: ['modelo_estadisticas'] });
+      queryClient.invalidateQueries({ queryKey: ['metricas_sistema'] });
     },
   });
 }
@@ -41,6 +43,8 @@ export function useRechazarDiagnostico() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['diagnostico', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['cola_revision'] });
+      queryClient.invalidateQueries({ queryKey: ['modelo_estadisticas'] });
+      queryClient.invalidateQueries({ queryKey: ['metricas_sistema'] });
     },
   });
 }

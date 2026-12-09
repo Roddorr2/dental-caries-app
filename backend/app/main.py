@@ -21,7 +21,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import diagnosticos, estudios, inferencias, modelos, pacientes
+from app.api.routes import diagnosticos, estudios, inferencias, metricas, modelos, pacientes
 from app.core.config.settings import Settings
 
 logging.basicConfig(
@@ -58,6 +58,7 @@ app.include_router(estudios.router,     prefix=Settings.API_V1_PREFIX)
 app.include_router(diagnosticos.router, prefix=Settings.API_V1_PREFIX)
 app.include_router(inferencias.router,  prefix=Settings.API_V1_PREFIX)
 app.include_router(modelos.router,      prefix=Settings.API_V1_PREFIX)
+app.include_router(metricas.router,     prefix=Settings.API_V1_PREFIX)
 
 
 @app.on_event("startup")

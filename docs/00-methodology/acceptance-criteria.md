@@ -251,6 +251,37 @@ flowchart TD
 
 ---
 
+### US-09: Observabilidad y Métricas Dinámicas del Sistema CDSS (BC-03 / BC-04 / CQRS)
+*Historia:* [US-09 en user-stories.md](../01-requirements/user-stories.md#us-09-observabilidad-y-métricas-dinámicas-del-sistema-cdss) | *Tests:* `test_metricas_sistema.py`.
+
+#### AC-09.1: Cálculo dinámico de métricas por modelo y globales sin hardcodeo
+* **Dado que** existen pacientes, estudios, diagnósticos e inferencias registrados en la base de datos transaccional,
+* **Cuando** se consultan `GET /api/v1/metricas/sistema` y `GET /api/v1/modelos/{modelo_id}/estadisticas`,
+* **Entonces** el sistema calcula los indicadores dinámicamente sobre la fuente de verdad real,
+* **Y** garantiza las fórmulas `tasa_validacion = total_validados / (total_validados + total_rechazados)` (excluyendo pendientes) y `tasa_segunda_opinion = total_segunda_opinion / total_diagnosticos`,
+* **Y** retorna HTTP `404 Not Found` si el `modelo_id` consultado no existe en `modelos_ml`.
+
+#### AC-09.2: Sincronización inmediata del Event Bus CQRS y auditoría forense
+* **Dado que** un diagnóstico se encuentra en estado `SUGERIDO_IA` dentro de la cola de revisión,
+* **Cuando** un odontólogo autorizado ejecuta `POST /api/v1/diagnosticos/{id}/validar` o `POST /api/v1/diagnosticos/{id}/rechazar`,
+* **Entonces** el `InMemoryEventBus` despacha el evento dentro de la misma transacción,
+* **Y** retira el caso de `rm_cola_revision`, actualiza `rm_historial_paciente`, recalcula de forma idempotente `rm_estadisticas_modelo`,
+* **Y** persiste un registro inmutable en `auditoria_diagnosticos`.
+
+#### AC-09.3: Estado vacío y división segura por cero
+* **Dado que** un modelo registrado no tiene diagnósticos validados ni rechazados (`total_revisados = 0`), o la base de datos está vacía,
+* **Cuando** se consultan las métricas del sistema o del modelo,
+* **Entonces** la API responde HTTP `200 OK` con conteos en `0`, tasas en `0.0` y latencias en `null`,
+* **Y** la interfaz en `/admin/auditoria-modelo` muestra un estado vacío informativo sin renderizar barras de rechazo falsas.
+
+#### AC-09.4: Telemetría de latencia y cumplimiento de SLAs (RNF-01)
+* **Dado que** existen inferencias completadas y/o fallidas en `inferencias_ia`,
+* **Cuando** se consultan las métricas del sistema y del modelo,
+* **Entonces** el backend calcula `tasa_exito`, `latencia_promedio_ms` y `latencia_p95_ms`,
+* **Y** expone indicadores booleanos de cumplimiento para CPU ($\le 1500\text{ ms}$) y GPU ($\le 300\text{ ms}$).
+
+---
+
 ## 3. Matriz de Trazabilidad: Historia vs. AC vs. Códigos HTTP vs. Tests
 
 | Historia | Criterio de Aceptación (AC) | Código HTTP Esperado | ID de Prueba en [`test-cases.md`](../04-testing/test-cases.md) |
@@ -281,3 +312,8 @@ flowchart TD
 | **US-08** | AC-08.1: Creación de estudio imagenológico | `201 Created` | `TC-INT-EST-01`, `test_crear_estudio_exitoso` |
 | **US-08** | AC-08.2: Listado y filtrado de estudios | `200 OK` | `listar_estudios`, `useEstudiosList` |
 | **US-08** | AC-08.3: Visualización de tarjetas clínicas | Frontend UI | `EstudiosList.jsx` |
+| **US-09** | AC-09.1: Métricas dinámicas por modelo y globales | `200 OK` / `404` | `test_metricas_sistema.py` |
+| **US-09** | AC-09.2: Event Bus CQRS + Auditoría en validar/rechazar | `200 OK` | `test_metricas_sistema.py` |
+| **US-09** | AC-09.3: Estado vacío / división segura por cero | `200 OK` | `test_metricas_sistema.py` |
+| **US-09** | AC-09.4: Telemetría de latencia promedio y p95 (RNF-01) | `200 OK` | `test_metricas_sistema.py` |
+

@@ -13,14 +13,24 @@ export function useModelosList() {
 }
 
 /**
- * Hook para consultar las métricas de rendimiento en producción de un modelo
- * (CQRS Read Model: rm_estadisticas_modelo)
+ * Hook para consultar las métricas dinámicas de producción de un modelo
  */
 export function useModeloEstadisticas(modeloId) {
   return useQuery({
     queryKey: ['modelo_estadisticas', modeloId],
     queryFn: () => modelosApi.obtenerEstadisticas(modeloId),
     enabled: !!modeloId,
-    staleTime: 1000 * 60 * 2,
+    staleTime: 1000 * 30, // 30 segundos
+  });
+}
+
+/**
+ * Hook para consultar las métricas globales dinámicas del sistema CDSS
+ */
+export function useMetricasSistema() {
+  return useQuery({
+    queryKey: ['metricas_sistema'],
+    queryFn: () => modelosApi.obtenerMetricasSistema(),
+    staleTime: 1000 * 30, // 30 segundos
   });
 }

@@ -27,9 +27,11 @@ class ValidarDiagnosticoHandler:
         self,
         diagnostico_repo: IDiagnosticoRepository,
         odontologo_repo: IOdontologoRepository,
+        event_bus=None,
     ) -> None:
         self._diagnostico_repo = diagnostico_repo
         self._odontologo_repo = odontologo_repo
+        self._event_bus = event_bus
 
     def handle(self, cmd: ValidarDiagnosticoCommand) -> None:
         """
@@ -55,3 +57,7 @@ class ValidarDiagnosticoHandler:
 
         diagnostico.validar(odontologo=odontologo, notas=cmd.notas)
         self._diagnostico_repo.save(diagnostico)
+
+        if self._event_bus is not None and diagnostico.events:
+            self._event_bus.publish(diagnostico.events)
+            diagnostico.clear_events()

@@ -180,6 +180,7 @@ class DiagnosticoORM(Base):
         PGUUID(as_uuid=True),
         ForeignKey("modelos_ml.id", ondelete="RESTRICT"),
         nullable=False,
+        index=True,
     )
     odontologo_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),

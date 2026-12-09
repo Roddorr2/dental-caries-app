@@ -65,3 +65,15 @@ def get_modelo_repository(db: DBSession):
 def get_odontologo_repository(db: DBSession):
     from app.infrastructure.repositories.odontologo_repo import SQLAlchemyOdontologoRepository
     return SQLAlchemyOdontologoRepository(db)
+
+
+def get_event_bus(db: DBSession):
+    """
+    Construye un InMemoryEventBus ligado a la sesión/transacción actual.
+    """
+    from app.infrastructure.events.event_bus import InMemoryEventBus
+    from app.infrastructure.events.registry import registrar_handlers
+
+    bus = InMemoryEventBus()
+    registrar_handlers(bus, db)
+    return bus
