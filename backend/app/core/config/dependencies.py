@@ -21,12 +21,22 @@ Uso en un endpoint:
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.connection import get_db
+from app.infrastructure.storage.neon_image_storage import ImageStorageError, NeonImageStorage
 
 DBSession = Annotated[Session, Depends(get_db)]
+
+def get_image_storage() -> NeonImageStorage:
+    try:
+        return NeonImageStorage()
+    except ImageStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="El almacenamiento privado de imágenes no está configurado.",
+        ) from exc
 
 def get_paciente_repository(db: DBSession):
     from app.infrastructure.repositories.paciente_repo import SQLAlchemyPacienteRepository
@@ -53,5 +63,5 @@ def get_modelo_repository(db: DBSession):
     return SQLAlchemyModeloMLRepository(db)
 
 def get_odontologo_repository(db: DBSession):
-    from app.infrastructure.repositories. odontologo_repo import SQLAlchemyOdontologoRepository
+    from app.infrastructure.repositories.odontologo_repo import SQLAlchemyOdontologoRepository
     return SQLAlchemyOdontologoRepository(db)

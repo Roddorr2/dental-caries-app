@@ -5,6 +5,7 @@ import {
   useValidarDiagnostico,
   useRechazarDiagnostico,
 } from '../hooks/useDiagnosticos';
+import { useEstudioDetail } from '../../estudios/hooks/useEstudios';
 import { HallazgoBbox } from '../components/HallazgoBbox';
 import { HallazgosList } from '../components/HallazgosList';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
@@ -35,6 +36,8 @@ export const DiagnosticoDetail = () => {
   const navigate = useNavigate();
 
   const { data: diagnostico, isLoading, error, refetch } = useDiagnosticoDetail(diagnosticoId);
+  const estudioId = diagnostico?.estudio_id;
+  const { data: estudioDetalle } = useEstudioDetail(estudioId);
 
   const validarMutation = useValidarDiagnostico();
   const rechazarMutation = useRechazarDiagnostico();
@@ -147,8 +150,11 @@ export const DiagnosticoDetail = () => {
   const isValidated = estado === 'VALIDADO';
   const isRejected = estado === 'RECHAZADO';
 
-  // Usamos una ruta de radiografía de muestra o servicio de imágenes del estudio
-  const radiographySrc = '/samples/sample_case_1.jpg';
+  const primaryImageId = hallazgos[0]?.imagen_id;
+  const matchedImage = primaryImageId
+    ? estudioDetalle?.imagenes?.find((img) => img.id === primaryImageId)
+    : null;
+  const radiographySrc = matchedImage?.url || estudioDetalle?.imagenes?.[0]?.url || null;
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto flex flex-col min-h-full lg:h-[calc(100vh-6rem)]">

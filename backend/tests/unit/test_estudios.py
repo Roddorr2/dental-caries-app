@@ -34,7 +34,7 @@ from app.domain.shared.domain_exception import DomainException
 @pytest.mark.parametrize("fmt", ["jpg", "jpeg", "png", "JPG", "JPEG", "PNG"])
 def test_formato_imagen_optico_valido(fmt):
     f = FormatoImagen(fmt)
-    assert f.value == fmt
+    assert f.value == fmt.upper()
 
 
 @pytest.mark.parametrize("fmt_invalido", ["dcm", "dicom", "pdf", "gif", "bmp"])

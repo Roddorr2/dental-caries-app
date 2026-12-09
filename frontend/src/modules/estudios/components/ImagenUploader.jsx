@@ -21,25 +21,24 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
   const processFile = async (file) => {
     if (!file) return;
 
-    // Validación de extensiones permitidas
-    const validExtensions = ['image/jpeg', 'image/png', 'image/jpg'];
-    const isDcm = file.name.toLowerCase().endsWith('.dcm');
+    // Validación estricta de imágenes JPG / PNG (alineado con dominio y backend)
+    const validMimeTypes = ['image/jpeg', 'image/png'];
+    const lowerName = file.name.toLowerCase();
+    const validExtension =
+      lowerName.endsWith('.jpg') ||
+      lowerName.endsWith('.jpeg') ||
+      lowerName.endsWith('.png');
 
-    if (!validExtensions.includes(file.type) && !isDcm) {
-      setError('Formato no soportado. Se requieren imágenes JPG, PNG o archivos DICOM (.dcm).');
+    if (!validMimeTypes.includes(file.type) || !validExtension) {
+      setError('Formato no soportado. Solo se permiten fotografías JPG, JPEG o PNG.');
       return;
     }
 
     setError(null);
     setSelectedFile(file);
 
-    // Generar vista previa si es imagen web estándar
-    if (!isDcm) {
-      const url = URL.createObjectURL(file);
-      setPreviewUrl(url);
-    } else {
-      setPreviewUrl(null);
-    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
 
     // Cálculo estricto de SHA-256 client-side en memoria (Web Crypto API)
     try {
@@ -81,21 +80,14 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
   const handleConfirmUpload = () => {
     if (!selectedFile || !hashSHA256) return;
 
-    const extension = selectedFile.name.split('.').pop().toLowerCase();
-    const formato = extension === 'jpeg' ? 'jpg' : extension;
+    const formData = new FormData();
+    formData.append('file', selectedFile, selectedFile.name);
+    formData.append('tipo_vista', tipoVista);
+    formData.append('calidad_suficiente', String(calidadSuficiente));
+    formData.append('nitidez', String(Number(nitidez)));
+    formData.append('iluminacion', String(Number(iluminacion)));
 
-    onUpload({
-      file: selectedFile,
-      previewUrl,
-      tipo_vista: tipoVista,
-      formato,
-      ruta_almacenamiento: `/storage/estudios/${selectedFile.name}`,
-      nombre_archivo: selectedFile.name,
-      hash_sha256: hashSHA256,
-      calidad_suficiente: calidadSuficiente,
-      nitidez: Number(nitidez),
-      iluminacion: Number(iluminacion),
-    });
+    onUpload(formData);
   };
 
   const resetSelection = () => {
@@ -196,7 +188,7 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
               </div>
 
               <p className="text-slate-500">
-                Tamaño: {(selectedFile.size / 1024).toFixed(1)} KB · Tipo: {selectedFile.type || 'DICOM'}
+                Tamaño: {(selectedFile.size / 1024).toFixed(1)} KB · Tipo: {selectedFile.type}
               </p>
 
               {/* Indicador de Verificación Silenciosa con región en vivo ARIA */}

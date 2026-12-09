@@ -23,7 +23,9 @@ Flujo:
 """
 
 import logging
+from pathlib import Path
 import socket
+import tempfile
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -36,6 +38,7 @@ from app.infrastructure.repositories.diagnostico_repo import SQLAlchemyDiagnosti
 from app.infrastructure.repositories.estudio_repo import SQLAlchemyEstudioRepository
 from app.infrastructure.repositories.inferencia_repo import SQLAlchemyInferenciaRepository
 from app.infrastructure.repositories.modelo_repo import SQLAlchemyModeloMLRepository
+from app.infrastructure.storage.neon_image_storage import NeonImageStorage
 
 logger = logging.getLogger(__name__)
 
@@ -116,31 +119,44 @@ def ejecutar_inferencia(inferencia_id: UUID) -> None:
         inicio = time.perf_counter()
 
         todos_los_hallazgos = []
-        for imagen in estudio.imagenes:
-            if not imagen.calidad.suficiente:
-                logger.warning(
-                    "Imagen '%s' omitida — calidad insuficiente.", imagen.id
-                )
-                continue
-            try:
-                hallazgos = detector.detectar(
-                    ruta_imagen=imagen.ruta_almacenamiento.value,
-                    imagen_id=imagen.id,
-                )
-                todos_los_hallazgos.extend(hallazgos)
-            except Exception as det_err:
-                logger.warning(
-                    "Fallo en detector para imagen %s: %s. Usando detector mock de respaldo.",
-                    imagen.id,
-                    det_err,
-                )
-                from app.infrastructure.ml.mock_detector import MockYOLOv8Detector
-                mock_det = MockYOLOv8Detector(modelo_ml_id=inferencia.modelo_ml_id)
-                hallazgos = mock_det.detectar(
-                    imagen.ruta_almacenamiento.value,
-                    imagen_id=imagen.id,
-                )
-                todos_los_hallazgos.extend(hallazgos)
+        storage: NeonImageStorage | None = None
+        with tempfile.TemporaryDirectory(prefix="dental_inferencia_") as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            for imagen in estudio.imagenes:
+                if not imagen.calidad.suficiente:
+                    logger.warning(
+                        "Imagen '%s' omitida — calidad insuficiente.", imagen.id
+                    )
+                    continue
+
+                ruta_almacenada = imagen.ruta_almacenamiento.value
+                local_path = Path(ruta_almacenada)
+                if not local_path.exists():
+                    if storage is None:
+                        storage = NeonImageStorage()
+                    nombre_seguro = Path(ruta_almacenada).name or f"{imagen.id}.jpg"
+                    destino_tmp = tmp_root / f"{imagen.id}_{nombre_seguro}"
+                    local_path = storage.download_to_path(ruta_almacenada, destino_tmp)
+
+                try:
+                    hallazgos = detector.detectar(
+                        ruta_imagen=str(local_path),
+                        imagen_id=imagen.id,
+                    )
+                    todos_los_hallazgos.extend(hallazgos)
+                except Exception as det_err:
+                    logger.warning(
+                        "Fallo en detector para imagen %s: %s. Usando detector mock de respaldo.",
+                        imagen.id,
+                        det_err,
+                    )
+                    from app.infrastructure.ml.mock_detector import MockYOLOv8Detector
+                    mock_det = MockYOLOv8Detector(modelo_ml_id=inferencia.modelo_ml_id)
+                    hallazgos = mock_det.detectar(
+                        str(local_path),
+                        imagen_id=imagen.id,
+                    )
+                    todos_los_hallazgos.extend(hallazgos)
 
         tiempo_ms = (time.perf_counter() - inicio) * 1000
 

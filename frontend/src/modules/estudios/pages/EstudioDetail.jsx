@@ -9,6 +9,7 @@ import { Badge } from '../../../shared/components/Badge';
 import { Loader } from '../../../shared/components/Loader';
 import { formatDate, formatEstadoPipeline } from '../../../utils/formatters';
 import { TIPO_EXAMEN_LABELS } from '../constants';
+import { diagnosticosApi } from '../../../api/diagnosticos.api';
 import {
   ArrowLeft,
   Folder,
@@ -33,6 +34,8 @@ export const EstudioDetail = () => {
   const { inferencia, isCompleted } = useInferencia(activeInferenciaId, estudioId);
 
   const [actionError, setActionError] = useState(null);
+  const [isOpeningDiagnosis, setIsOpeningDiagnosis] = useState(false);
+  const [failedImageIds, setFailedImageIds] = useState(() => new Set());
 
   const handleTriggerAnalysis = async () => {
     try {
@@ -43,6 +46,19 @@ export const EstudioDetail = () => {
       setActiveInferenciaId(newInferenciaId);
     } catch (err) {
       setActionError(err.message || 'Error al solicitar análisis clínico con CDSS.');
+    }
+  };
+
+  const handleOpenLatestDiagnosis = async () => {
+    try {
+      setActionError(null);
+      setIsOpeningDiagnosis(true);
+      const { id: diagnosticoId } = await diagnosticosApi.obtenerUltimoPorEstudio(estudioId);
+      navigate(`/diagnosticos/${diagnosticoId}`);
+    } catch (err) {
+      setActionError(err.message || 'No se encontró un diagnóstico para este estudio.');
+    } finally {
+      setIsOpeningDiagnosis(false);
     }
   };
 
@@ -171,7 +187,8 @@ export const EstudioDetail = () => {
       {inferencia && (
         <EstadoPipeline
           inferencia={inferencia}
-          onVerDiagnostico={() => navigate('/revision')}
+          onVerDiagnostico={handleOpenLatestDiagnosis}
+          isOpeningDiagnosis={isOpeningDiagnosis}
         />
       )}
 
@@ -209,9 +226,29 @@ export const EstudioDetail = () => {
                 key={img.id}
                 className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 flex flex-col"
               >
-                <div className="h-40 bg-slate-900 flex items-center justify-center p-2 relative">
-                  <ImageIcon className="w-10 h-10 text-slate-600" />
-                  <span className="absolute bottom-2 left-2 text-[10px] font-mono text-slate-300 bg-slate-800/80 px-1.5 py-0.5 rounded">
+                <div className="h-40 bg-slate-900 flex items-center justify-center relative overflow-hidden">
+                  {img.url && !failedImageIds.has(img.id) ? (
+                    <img
+                      src={img.url}
+                      alt={`Fotografía intraoral ${img.tipo_vista} - ${img.nombre_archivo}`}
+                      className="w-full h-full object-cover"
+                      onError={() => {
+                        setFailedImageIds((prev) => {
+                          const next = new Set(prev);
+                          next.add(img.id);
+                          return next;
+                        });
+                      }}
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-1.5 text-slate-400 p-2 text-center">
+                      <ImageIcon className="w-8 h-8 text-slate-500" />
+                      <span className="text-[10px] font-mono">
+                        No se pudo cargar la imagen
+                      </span>
+                    </div>
+                  )}
+                  <span className="absolute bottom-2 left-2 text-[10px] font-mono text-slate-100 bg-slate-900/80 px-1.5 py-0.5 rounded">
                     {img.tipo_vista}
                   </span>
                 </div>

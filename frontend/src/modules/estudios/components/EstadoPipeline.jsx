@@ -6,7 +6,7 @@ import { formatLatency } from '../../../utils/formatters';
  * EstadoPipeline
  * Muestra el estado del pipeline de inferencia IA en tiempo real (inline).
  */
-export const EstadoPipeline = ({ inferencia, onVerDiagnostico = null }) => {
+export const EstadoPipeline = ({ inferencia, onVerDiagnostico = null, isOpeningDiagnosis = false }) => {
   if (!inferencia) return null;
 
   const { estado, worker_id, gpu_utilizada, tiempo_ms, error_mensaje } = inferencia;
@@ -43,9 +43,10 @@ export const EstadoPipeline = ({ inferencia, onVerDiagnostico = null }) => {
           <button
             type="button"
             onClick={onVerDiagnostico}
+            disabled={isOpeningDiagnosis}
             className="px-3 py-1.5 bg-slate-900 text-white rounded text-xs font-medium hover:bg-slate-800 transition-colors shadow-sm"
           >
-            Revisar Diagnóstico
+            {isOpeningDiagnosis ? 'Abriendo diagnóstico...' : 'Revisar Diagnóstico'}
           </button>
         )}
       </div>

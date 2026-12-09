@@ -110,21 +110,59 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/estudios/:
+    get:
+      tags:
+      - Estudios
+      summary: Listar estudios fotográficos intraorales
+      description: Lista el repositorio de estudios fotográficos para el flujo clínico
+        del odontólogo.
+      operationId: listar_estudios_api_v1_estudios__get
+      parameters:
+      - name: paciente_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Paciente Id
+      - name: estado
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Estado
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EstudioListItemResponse'
+                title: Response Listar Estudios Api V1 Estudios  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
     post:
       tags:
       - Estudios
       summary: Crear estudio imagenológico
-      description: "Crea un nuevo estudio imagenológico para un paciente.\n\nParameters\n\
-        ----------\nbody : EstudioCreate\n    Datos del estudio.\n\nReturns\n-------\n\
-        dict\n    ID del estudio creado.\n\nRaises\n------\nHTTPException 404\n  \
-        \  Si el paciente no existe.\nHTTPException 409\n    Si el paciente está inactivo."
+      description: Crea un nuevo estudio imagenológico para un paciente.
       operationId: crear_estudio_api_v1_estudios__post
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/EstudioCreate'
-        required: true
       responses:
         '201':
           description: Successful Response
@@ -143,11 +181,9 @@ paths:
     get:
       tags:
       - Estudios
-      summary: Obtener estudio por ID
-      description: "Obtiene un estudio por su ID, incluyendo sus imágenes.\n\nParameters\n\
-        ----------\nestudio_id : UUID\n    ID del estudio.\n\nReturns\n-------\nEstudioResponse\n\
-        \    Datos del estudio con imágenes.\n\nRaises\n------\nHTTPException 404\n\
-        \    Si el estudio no existe."
+      summary: Obtener estudio por ID con fotografías
+      description: Obtiene un estudio por su ID, incluyendo sus imágenes intraorales
+        asociadas.
       operationId: obtener_estudio_api_v1_estudios__estudio_id__get
       parameters:
       - name: estudio_id
@@ -175,11 +211,8 @@ paths:
       tags:
       - Estudios
       summary: Agregar imagen a un estudio
-      description: "Agrega una imagen intraoral a un estudio existente.\n\nParameters\n\
-        ----------\nestudio_id : UUID\n    ID del estudio.\nbody : ImagenCreate\n\
-        \    Datos de la imagen.\n\nReturns\n-------\ndict\n    ID de la imagen agregada.\n\
-        \nRaises\n------\nHTTPException 404\n    Si el estudio no existe.\nHTTPException\
-        \ 409\n    Si la imagen está duplicada o el dominio rechaza la operación."
+      description: Guarda una imagen intraoral en almacenamiento privado y devuelve
+        la URL firmada.
       operationId: agregar_imagen_api_v1_estudios__estudio_id__imagenes_post
       parameters:
       - name: estudio_id
@@ -192,18 +225,16 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/ImagenCreate'
+              $ref: '#/components/schemas/Body_agregar_imagen_api_v1_estudios__estudio_id__imagenes_post'
       responses:
         '201':
           description: Successful Response
           content:
             application/json:
               schema:
-                type: object
-                title: Response Agregar Imagen Api V1 Estudios  Estudio Id  Imagenes
-                  Post
+                $ref: '#/components/schemas/ImagenResponse'
         '422':
           description: Validation Error
           content:
@@ -214,14 +245,12 @@ paths:
     post:
       tags:
       - Estudios
-      summary: Solicitar análisis IA
-      description: "Solicita análisis IA sobre un estudio imagenológico.\n\nCrea una\
-        \ InferenciaIA en estado PENDIENTE y marca el estudio\ncomo EN_ANALISIS. El\
-        \ worker toma la tarea de forma asíncrona.\n\nParameters\n----------\nestudio_id\
-        \ : UUID\n    ID del estudio a analizar.\nbody : SolicitarAnalisisRequest\n\
-        \    ID del modelo ML a usar.\n\nReturns\n-------\ndict\n    ID de la inferencia\
-        \ creada.\n\nRaises\n------\nHTTPException 409\n    Si el estudio no puede\
-        \ ser analizado."
+      summary: Solicitar análisis IA / CDSS
+      description: 'Solicita análisis CDSS sobre un estudio fotográfico intraoral.
+
+        Si no se envía modelo_ml_id, el CDSS selecciona automáticamente el
+
+        modelo detector oficial aprobado para producción (YOLOv8n / best.pt).'
       operationId: solicitar_analisis_api_v1_estudios__estudio_id__analisis_post
       parameters:
       - name: estudio_id
@@ -232,11 +261,13 @@ paths:
           format: uuid
           title: Estudio Id
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SolicitarAnalisisRequest'
+              anyOf:
+              - $ref: '#/components/schemas/SolicitarAnalisisRequest'
+              - type: 'null'
+              title: Body
       responses:
         '202':
           description: Successful Response
@@ -252,6 +283,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/diagnosticos/odontologos:
+    get:
+      tags:
+      - Diagnósticos
+      summary: Lista de odontólogos colegiados autorizados para validación
+      description: 'Retorna la lista de odontólogos colegiados autorizados para la
+        firma diagnóstica.
+
+        No requiere autenticación: el odontólogo tratante se selecciona en el formulario
+        de firma/rechazo.'
+      operationId: listar_odontologos_autorizados_api_v1_diagnosticos_odontologos_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  type: object
+                type: array
+                title: Response Listar Odontologos Autorizados Api V1 Diagnosticos
+                  Odontologos Get
   /api/v1/diagnosticos/pendientes:
     get:
       tags:
@@ -296,6 +349,35 @@ paths:
                 items:
                   type: object
                 title: Response Cola Revision Api V1 Diagnosticos Pendientes Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/diagnosticos/estudio/{estudio_id}/ultimo:
+    get:
+      tags:
+      - Diagnósticos
+      summary: Obtener el diagnóstico más reciente de un estudio
+      operationId: obtener_ultimo_diagnostico_estudio_api_v1_diagnosticos_estudio__estudio_id__ultimo_get
+      parameters:
+      - name: estudio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Estudio Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                title: Response Obtener Ultimo Diagnostico Estudio Api V1 Diagnosticos
+                  Estudio  Estudio Id  Ultimo Get
         '422':
           description: Validation Error
           content:
@@ -512,6 +594,35 @@ paths:
                 title: Response Health Check Health Get
 components:
   schemas:
+    Body_agregar_imagen_api_v1_estudios__estudio_id__imagenes_post:
+      properties:
+        file:
+          type: string
+          format: binary
+          title: File
+          description: Archivo de imagen JPG/PNG
+        tipo_vista:
+          type: string
+          title: Tipo Vista
+        calidad_suficiente:
+          type: boolean
+          title: Calidad Suficiente
+        nitidez:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Nitidez
+        iluminacion:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Iluminacion
+      type: object
+      required:
+      - file
+      - tipo_vista
+      - calidad_suficiente
+      title: Body_agregar_imagen_api_v1_estudios__estudio_id__imagenes_post
     DiagnosticoResponse:
       properties:
         id:
@@ -662,6 +773,56 @@ components:
         \ | LATERAL_IZQUIERDA.\nregion_examinada : str | None\n    Región clínica\
         \ examinada. Opcional.\nobservaciones : str | None\n    Notas clínicas adicionales.\
         \ Opcional."
+    EstudioListItemResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        paciente_id:
+          type: string
+          format: uuid
+          title: Paciente Id
+        paciente_nombre:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Paciente Nombre
+        paciente_dni:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Paciente Dni
+        tipo_examen:
+          type: string
+          title: Tipo Examen
+        estado_procesamiento:
+          type: string
+          title: Estado Procesamiento
+        total_imagenes:
+          type: integer
+          title: Total Imagenes
+          default: 0
+        diagnostico_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Diagnostico Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - paciente_id
+      - tipo_examen
+      - estado_procesamiento
+      - created_at
+      title: EstudioListItemResponse
+      description: Response body para un elemento de la lista clínica de estudios
+        fotográficos.
     EstudioResponse:
       properties:
         id:
@@ -785,65 +946,6 @@ components:
         bbox_width : float | None\n    Ancho del bounding box. Opcional.\nbbox_height\
         \ : float | None\n    Alto del bounding box. Opcional.\ndescripcion_clinica\
         \ : str | None\n    Descripción clínica. Opcional."
-    ImagenCreate:
-      properties:
-        tipo_vista:
-          type: string
-          pattern: ^(OCLUSAL_MANDIBULAR|OCLUSAL_MAXILAR|FRONTAL_VESTIBULAR|LATERAL_DERECHA|LATERAL_IZQUIERDA)$
-          title: Tipo Vista
-        formato:
-          type: string
-          pattern: ^(jpg|jpeg|png|JPG|JPEG|PNG)$
-          title: Formato
-        ruta_almacenamiento:
-          type: string
-          maxLength: 500
-          title: Ruta Almacenamiento
-        nombre_archivo:
-          type: string
-          maxLength: 255
-          title: Nombre Archivo
-        hash_sha256:
-          type: string
-          maxLength: 64
-          minLength: 64
-          title: Hash Sha256
-        calidad_suficiente:
-          type: boolean
-          title: Calidad Suficiente
-        nitidez:
-          anyOf:
-          - type: number
-            maximum: 1.0
-            minimum: 0.0
-          - type: 'null'
-          title: Nitidez
-        iluminacion:
-          anyOf:
-          - type: number
-            maximum: 1.0
-            minimum: 0.0
-          - type: 'null'
-          title: Iluminacion
-      type: object
-      required:
-      - tipo_vista
-      - formato
-      - ruta_almacenamiento
-      - nombre_archivo
-      - hash_sha256
-      - calidad_suficiente
-      title: ImagenCreate
-      description: "Request body para agregar una imagen a un estudio.\n\nAttributes\n\
-        ----------\ntipo_vista : str\n    Vista de la imagen: OCLUSAL_MANDIBULAR |\
-        \ OCLUSAL_MAXILAR |\n    FRONTAL_VESTIBULAR | LATERAL_DERECHA | LATERAL_IZQUIERDA.\n\
-        formato : str\n    Formato del archivo: jpg | jpeg | png.\nruta_almacenamiento\
-        \ : str\n    Ruta donde fue guardado el archivo en storage.\nnombre_archivo\
-        \ : str\n    Nombre original del archivo.\nhash_sha256 : str\n    Hash SHA-256\
-        \ del archivo (64 caracteres hex).\ncalidad_suficiente : bool\n    True si\
-        \ la imagen tiene calidad suficiente para análisis.\nnitidez : float | None\n\
-        \    Puntuación de nitidez (0.0 - 1.0). Opcional.\niluminacion : float | None\n\
-        \    Puntuación de iluminación (0.0 - 1.0). Opcional."
     ImagenResponse:
       properties:
         id:
@@ -859,6 +961,9 @@ components:
         nombre_archivo:
           type: string
           title: Nombre Archivo
+        hash_sha256:
+          type: string
+          title: Hash Sha256
         calidad_suficiente:
           type: boolean
           title: Calidad Suficiente
@@ -866,14 +971,24 @@ components:
           type: string
           format: date-time
           title: Created At
+        url:
+          type: string
+          title: Url
+        url_expires_at:
+          type: string
+          format: date-time
+          title: Url Expires At
       type: object
       required:
       - id
       - tipo_vista
       - formato
       - nombre_archivo
+      - hash_sha256
       - calidad_suficiente
       - created_at
+      - url
+      - url_expires_at
       title: ImagenResponse
       description: "Response body para una imagen intraoral.\n\nAttributes\n----------\n\
         id : UUID\n    Identificador único de la imagen.\ntipo_vista : str\n    Vista\
@@ -1118,16 +1233,17 @@ components:
     SolicitarAnalisisRequest:
       properties:
         modelo_ml_id:
-          type: string
-          format: uuid
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
           title: Modelo Ml Id
       type: object
-      required:
-      - modelo_ml_id
       title: SolicitarAnalisisRequest
       description: "Request body para solicitar análisis IA sobre un estudio.\n\n\
-        Attributes\n----------\nmodelo_ml_id : UUID\n    ID del modelo ML que ejecutará\
-        \ la inferencia."
+        Attributes\n----------\nmodelo_ml_id : UUID | None\n    ID del modelo ML que\
+        \ ejecutará la inferencia. Si no se especifica,\n    el CDSS utiliza automáticamente\
+        \ el modelo detector aprobado para producción."
     ValidarRequest:
       properties:
         odontologo_id:
