@@ -20,6 +20,8 @@ export const HallazgoBbox = ({
   selectedHallazgoId = null,
   onSelectHallazgo = null,
   visibleHallazgoIds = null, // Set o Array de IDs visibles (null = todos visibles)
+  imageFilterClass = '',
+  zoom = 1,
   className = '',
 }) => {
   const containerRef = useRef(null);
@@ -105,17 +107,18 @@ export const HallazgoBbox = ({
   return (
     <div
       ref={containerRef}
-      className={`relative inline-block overflow-hidden select-none bg-black rounded-lg border border-slate-300 ${className}`}
+      style={zoom > 1 ? { width: `${Math.round(zoom * 100)}%`, maxWidth: 'none' } : undefined}
+      className={`relative inline-block overflow-hidden select-none bg-black rounded-lg border border-slate-700/80 transition-[width] duration-150 ${className}`}
     >
-      {/* Fotografía clínica base */}
+      {/* Fotografía clínica base (filtros visuales solo sobre <img>, nunca sobre SVG) */}
       {!src || imageError ? (
-        <div className="min-h-[240px] min-w-[280px] px-6 py-10 flex flex-col items-center justify-center text-center text-xs font-mono text-slate-300 bg-slate-900">
+        <div className="min-h-[240px] min-w-[280px] px-6 py-10 flex flex-col items-center justify-center text-center text-xs font-sans text-slate-300 bg-slate-900">
           <p className="font-semibold text-rose-300">
             Fotografía clínica no disponible
           </p>
-          <p className="text-[11px] text-slate-400 mt-1">
+          <p className="text-[11px] text-slate-400 mt-1 max-w-xs">
             {imageError
-              ? 'No fue posible cargar la imagen desde la URL firmada.'
+              ? 'No fue posible cargar la imagen desde el almacenamiento clínico.'
               : 'Este estudio no tiene una URL de imagen disponible.'}
           </p>
         </div>
@@ -125,7 +128,11 @@ export const HallazgoBbox = ({
           src={src}
           alt={alt}
           onError={() => setImageError(true)}
-          className="block max-w-full h-auto object-contain mx-auto"
+          className={`block mx-auto ${
+            zoom > 1
+              ? 'w-full h-auto object-contain'
+              : 'max-w-full max-h-[65vh] h-auto object-contain'
+          } ${imageFilterClass}`}
           draggable={false}
         />
       )}
@@ -133,6 +140,8 @@ export const HallazgoBbox = ({
       {/* SVG Overlay absoluto posicionado sobre <img> */}
       {dimensions.width > 0 && dimensions.height > 0 && (
         <svg
+          role="group"
+          aria-label={`Delimitaciones detectadas por IA (${hallazgos.length})`}
           className="absolute inset-0 pointer-events-none"
           width={dimensions.width}
           height={dimensions.height}
@@ -166,10 +175,22 @@ export const HallazgoBbox = ({
             return (
               <g
                 key={h.id || idx}
-                className="cursor-pointer pointer-events-auto"
+                role="button"
+                tabIndex={0}
+                aria-pressed={isSelected}
+                aria-label={`${formatPatologia(h.tipo_patologia)}, ${piezaLabel}, severidad ${formatSeveridad(h.severidad)}, confianza ${formatConfidence(h.confianza)}`}
+                className="cursor-pointer pointer-events-auto focus:outline-none"
                 onClick={() => onSelectHallazgo && onSelectHallazgo(h)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectHallazgo && onSelectHallazgo(h);
+                  }
+                }}
                 onMouseEnter={() => setHoveredHallazgoId(h.id)}
                 onMouseLeave={() => setHoveredHallazgoId(null)}
+                onFocus={() => setHoveredHallazgoId(h.id)}
+                onBlur={() => setHoveredHallazgoId(null)}
               >
                 {/* Rectángulo de delimitación Bounding Box */}
                 <rect
