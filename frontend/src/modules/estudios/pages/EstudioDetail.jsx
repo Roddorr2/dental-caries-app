@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useEstudioDetail, useSolicitarAnalisis } from '../hooks/useEstudios';
 import { useInferencia } from '../hooks/useInferencia';
+import { useStore } from '../../../app/store';
 import { EstadoPipeline } from '../components/EstadoPipeline';
 import { CalidadBadge } from '../components/CalidadBadge';
 import { Button } from '../../../shared/components/Button';
 import { Badge } from '../../../shared/components/Badge';
 import { Loader } from '../../../shared/components/Loader';
+import { ErrorStatePage } from '../../../shared/components/ErrorStatePage';
 import { formatDate, formatEstadoPipeline } from '../../../utils/formatters';
 import { TIPO_EXAMEN_LABELS } from '../constants';
 import { diagnosticosApi } from '../../../api/diagnosticos.api';
@@ -17,7 +19,9 @@ import {
   Sparkles,
   Plus,
   AlertCircle,
-  Stethoscope,
+  FileText,
+  ExternalLink,
+  ChevronRight,
 } from 'lucide-react';
 
 export const EstudioDetail = () => {
@@ -26,16 +30,30 @@ export const EstudioDetail = () => {
   const [searchParams] = useSearchParams();
   const inferenciaIdParam = searchParams.get('inferencia_id');
 
-  const { data: estudio, isLoading: isLoadingEstudio, error } = useEstudioDetail(estudioId);
+  const {
+    data: estudio,
+    isLoading: isLoadingEstudio,
+    error,
+    refetch,
+  } = useEstudioDetail(estudioId);
   const solicitarAnalisisMutation = useSolicitarAnalisis(estudioId);
+  const addToast = useStore((s) => s.addToast);
 
   // Polling de inferencia inline en tiempo real
   const [activeInferenciaId, setActiveInferenciaId] = useState(inferenciaIdParam);
-  const { inferencia, isCompleted } = useInferencia(activeInferenciaId, estudioId);
+  const { inferencia } = useInferencia(activeInferenciaId, estudioId);
 
   const [actionError, setActionError] = useState(null);
   const [isOpeningDiagnosis, setIsOpeningDiagnosis] = useState(false);
   const [failedImageIds, setFailedImageIds] = useState(() => new Set());
+
+  const handleSafeBack = () => {
+    if (window.history.length > 2) {
+      navigate(-1);
+    } else {
+      navigate('/estudios');
+    }
+  };
 
   const handleTriggerAnalysis = async () => {
     try {
@@ -44,8 +62,15 @@ export const EstudioDetail = () => {
       const res = await solicitarAnalisisMutation.mutateAsync();
       const newInferenciaId = res?.inferencia_id || res?.id;
       setActiveInferenciaId(newInferenciaId);
+      addToast?.({
+        type: 'info',
+        title: 'Análisis IA en progreso',
+        message: 'El motor CDSS está evaluando las fotografías intraorales.',
+      });
     } catch (err) {
-      setActionError(err.message || 'Error al solicitar análisis clínico con CDSS.');
+      const msg = err.message || 'Error al solicitar análisis clínico con CDSS.';
+      setActionError(msg);
+      addToast?.({ type: 'error', title: 'Error al solicitar análisis', message: msg });
     }
   };
 
@@ -56,7 +81,9 @@ export const EstudioDetail = () => {
       const { id: diagnosticoId } = await diagnosticosApi.obtenerUltimoPorEstudio(estudioId);
       navigate(`/diagnosticos/${diagnosticoId}`);
     } catch (err) {
-      setActionError(err.message || 'No se encontró un diagnóstico para este estudio.');
+      const msg = err.message || 'No se encontró un diagnóstico para este estudio.';
+      setActionError(msg);
+      addToast?.({ type: 'error', title: 'Diagnóstico no disponible', message: msg });
     } finally {
       setIsOpeningDiagnosis(false);
     }
@@ -67,16 +94,38 @@ export const EstudioDetail = () => {
     return <Loader size="lg" message="Cargando estudio fotográfico intraoral..." className="py-20" />;
   }
 
-  if (error || !estudio) {
+  if (error?.status === 403) {
     return (
-      <div className="p-6 bg-white border border-rose-200 rounded-lg text-center space-y-4">
-        <AlertCircle className="w-8 h-8 text-rose-600 mx-auto" />
-        <h3 className="text-base font-semibold text-slate-900">Estudio no encontrado</h3>
-        <p className="text-xs text-slate-500 font-sans">{error?.message || 'Identificador clínico inválido.'}</p>
-        <Button variant="secondary" onClick={() => navigate('/pacientes')}>
-          Volver
-        </Button>
-      </div>
+      <ErrorStatePage
+        code={403}
+        title="Sin permisos para acceder a este estudio"
+        primaryLabel="Volver a Estudios"
+        primaryTo="/estudios"
+      />
+    );
+  }
+
+  if (error?.status === 404 || (!error && !estudio)) {
+    return (
+      <ErrorStatePage
+        code={404}
+        title="Estudio fotográfico no encontrado"
+        description="El estudio que intentas consultar no existe o ya no está disponible."
+        primaryLabel="Volver a Estudios"
+        primaryTo="/estudios"
+      />
+    );
+  }
+
+  if (error) {
+    return (
+      <ErrorStatePage
+        code={500}
+        title="No fue posible cargar el estudio"
+        description="Verifica tu conexión e intenta nuevamente en unos momentos."
+        onRetry={() => refetch()}
+        fallbackBackTo="/estudios"
+      />
     );
   }
 
@@ -89,18 +138,24 @@ export const EstudioDetail = () => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-5 min-w-0">
-      {/* Botón superior de retroceso y acciones */}
+      {/* Breadcrumb y acciones del estudio */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="inline-flex items-center gap-1.5 text-xs font-mono text-slate-500 hover:text-slate-900 transition-colors py-1 self-start"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Volver</span>
-        </button>
+        <div className="flex items-center gap-2 text-xs text-slate-500 font-sans min-w-0">
+          <button
+            type="button"
+            onClick={handleSafeBack}
+            className="inline-flex items-center gap-1.5 font-mono text-slate-600 hover:text-slate-900 transition-colors py-1 shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Estudios</span>
+          </button>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="font-mono text-slate-800 font-medium truncate">
+            #{estudio.id?.slice(0, 8)}
+          </span>
+        </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <Button
             size="sm"
             variant="outline"
@@ -111,6 +166,19 @@ export const EstudioDetail = () => {
             Agregar Imagen
           </Button>
 
+          {estudio.estado_procesamiento === 'PROCESADO' && (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={FileText}
+              onClick={handleOpenLatestDiagnosis}
+              isLoading={isOpeningDiagnosis}
+              className="flex-1 sm:flex-none border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-50"
+            >
+              Ver Diagnóstico
+            </Button>
+          )}
+
           {imagenes.length > 0 && estudio.estado_procesamiento !== 'EN_ANALISIS' && (
             <Button
               size="sm"
@@ -120,15 +188,15 @@ export const EstudioDetail = () => {
               isLoading={solicitarAnalisisMutation.isPending}
               className="flex-1 sm:flex-none"
             >
-              Reanalizar con IA
+              {estudio.estado_procesamiento === 'PROCESADO' ? 'Reanalizar con IA' : 'Analizar con IA'}
             </Button>
           )}
         </div>
       </div>
 
       {actionError && (
-        <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2 font-mono">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+        <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2 font-sans">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" aria-hidden="true" />
           <span>{actionError}</span>
         </div>
       )}
@@ -160,22 +228,29 @@ export const EstudioDetail = () => {
 
         {/* Metadatos clínicos del estudio */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-          <div className="p-3 bg-slate-50/80 rounded-lg border border-slate-100">
-            <span className="text-[10px] text-slate-400 block uppercase font-mono">Paciente Vinculado</span>
-            <span className="text-slate-800 font-semibold truncate block mt-0.5">
+          <Link
+            to={`/pacientes/${estudio.paciente_id}`}
+            className="group p-3 bg-slate-50/80 hover:bg-slate-100/80 rounded-lg border border-slate-200/70 hover:border-slate-300 transition-colors block"
+            title="Abrir ficha clínica del paciente"
+          >
+            <span className="text-[10px] text-slate-500 flex items-center justify-between uppercase font-mono">
+              <span>Paciente Vinculado</span>
+              <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-slate-700 transition-colors" />
+            </span>
+            <span className="text-slate-900 font-semibold truncate block mt-0.5 group-hover:underline">
               H.C. #{estudio.paciente_id?.slice(0, 8)}
             </span>
-          </div>
+          </Link>
 
           <div className="p-3 bg-slate-50/80 rounded-lg border border-slate-100">
-            <span className="text-[10px] text-slate-400 block uppercase font-mono">Total Fotografías</span>
+            <span className="text-[10px] text-slate-500 block uppercase font-mono">Total Fotografías</span>
             <span className="text-slate-800 font-semibold block mt-0.5">
               {imagenes.length} {imagenes.length === 1 ? 'fotografía registrada' : 'fotografías registradas'}
             </span>
           </div>
 
           <div className="p-3 bg-slate-50/80 rounded-lg border border-slate-100">
-            <span className="text-[10px] text-slate-400 block uppercase font-mono">Estado del Estudio</span>
+            <span className="text-[10px] text-slate-500 block uppercase font-mono">Estado del Estudio</span>
             <span className="text-slate-800 font-semibold block mt-0.5">
               {formatEstadoPipeline(estudio.estado_procesamiento)}
             </span>

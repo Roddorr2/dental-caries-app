@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader } from './Loader';
+import { Skeleton } from './Loader';
 import { EmptyState } from './EmptyState';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -19,7 +19,10 @@ export const Table = ({
   pagination = null, // { page, pageSize, total, onPageChange }
 }) => {
   return (
-    <div className="w-full bg-white border border-slate-200 rounded-xl overflow-hidden shadow-subtle flex flex-col min-w-0">
+    <div
+      aria-busy={isLoading}
+      className="w-full bg-white border border-slate-200 rounded-xl overflow-hidden shadow-subtle flex flex-col min-w-0"
+    >
       <div className="overflow-x-auto overscroll-x-contain">
         <table className="w-full text-left text-xs sm:text-sm border-collapse font-sans">
           <thead>
@@ -27,6 +30,7 @@ export const Table = ({
               {columns.map((col, index) => (
                 <th
                   key={col.key || index}
+                  scope="col"
                   className={`py-3 px-3 sm:px-4 text-[11px] font-semibold text-slate-700 tracking-wider uppercase select-none ${col.className || ''}`}
                 >
                   {col.header}
@@ -36,11 +40,26 @@ export const Table = ({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {isLoading ? (
-              <tr>
-                <td colSpan={columns.length} className="py-8">
-                  <Loader size="md" message="Cargando registros clínicos..." />
-                </td>
-              </tr>
+              Array.from({ length: 5 }).map((_, rowIdx) => (
+                <tr key={`skeleton-row-${rowIdx}`} aria-hidden="true">
+                  {columns.map((col, colIdx) => (
+                    <td
+                      key={col.key || `sk-${colIdx}`}
+                      className="py-3.5 px-3 sm:px-4"
+                    >
+                      <Skeleton
+                        className={`h-4 ${
+                          colIdx === 0
+                            ? 'w-28'
+                            : colIdx === columns.length - 1
+                            ? 'w-16 ml-auto'
+                            : 'w-3/4 max-w-[180px]'
+                        }`}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))
             ) : data.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="py-6">
@@ -58,9 +77,20 @@ export const Table = ({
                 return (
                   <tr
                     key={rowKey}
+                    tabIndex={onRowClick ? 0 : undefined}
                     onClick={() => onRowClick && onRowClick(item)}
+                    onKeyDown={(e) => {
+                      if (!onRowClick) return;
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onRowClick(item);
+                      }
+                    }}
                     className={`transition-colors ${
-                      onRowClick ? 'cursor-pointer hover:bg-slate-50 active:bg-slate-100' : 'hover:bg-slate-50/50'
+                      onRowClick
+                        ? 'cursor-pointer hover:bg-slate-50 active:bg-slate-100 focus-visible:outline-none focus-visible:bg-slate-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900'
+                        : 'hover:bg-slate-50/50'
                     }`}
                   >
                     {columns.map((col, cIndex) => (

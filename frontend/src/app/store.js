@@ -7,7 +7,9 @@ import { create } from 'zustand';
  * Regla de arquitectura: El estado del servidor NUNCA va aquí (va en React Query).
  */
 
-export const useStore = create((set) => ({
+let toastCounter = 0;
+
+export const useStore = create((set, get) => ({
   // Control visual del layout clínico
   sidebarCollapsed: false,
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
@@ -28,5 +30,26 @@ export const useStore = create((set) => ({
         ...state.viewerPreferences,
         [key]: value,
       },
+    })),
+
+  // Sistema global de notificaciones clínicas (Toasts)
+  toasts: [],
+  addToast: ({ type = 'info', title, message, duration = 4500 }) => {
+    const id = `toast-${Date.now()}-${++toastCounter}`;
+    set((state) => ({
+      toasts: [...state.toasts.slice(-3), { id, type, title, message }],
+    }));
+
+    if (duration > 0) {
+      setTimeout(() => {
+        get().removeToast(id);
+      }, duration);
+    }
+
+    return id;
+  },
+  removeToast: (id) =>
+    set((state) => ({
+      toasts: state.toasts.filter((t) => t.id !== id),
     })),
 }));

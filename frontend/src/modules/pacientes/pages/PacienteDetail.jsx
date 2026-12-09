@@ -4,6 +4,7 @@ import { usePacienteDetail } from '../hooks/usePacientes';
 import { Button } from '../../../shared/components/Button';
 import { Badge } from '../../../shared/components/Badge';
 import { Loader } from '../../../shared/components/Loader';
+import { ErrorStatePage } from '../../../shared/components/ErrorStatePage';
 import { formatDate } from '../../../utils/formatters';
 import { SEXO_LABELS } from '../constants';
 import {
@@ -21,26 +22,44 @@ import {
 export const PacienteDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { data: paciente, isLoading, error } = usePacienteDetail(id);
+  const { data: paciente, isLoading, error, refetch } = usePacienteDetail(id);
 
   if (isLoading) {
     return <Loader size="lg" message="Cargando expediente del paciente..." className="py-20" />;
   }
 
+  if (error?.status === 403) {
+    return (
+      <ErrorStatePage
+        code={403}
+        title="Sin permisos para consultar esta historia clínica"
+        primaryLabel="Volver a Pacientes"
+        primaryTo="/pacientes"
+      />
+    );
+  }
+
+  if (error?.status === 404 || (!error && !paciente)) {
+    return (
+      <ErrorStatePage
+        code={404}
+        title="Paciente no encontrado"
+        description="No pudimos encontrar esta historia clínica en el registro actual."
+        primaryLabel="Volver a Pacientes"
+        primaryTo="/pacientes"
+      />
+    );
+  }
+
   if (error || !paciente) {
     return (
-      <div className="p-6 bg-white border border-rose-200 rounded-lg text-center space-y-4">
-        <AlertCircle className="w-8 h-8 text-rose-600 mx-auto" />
-        <h3 className="text-base font-semibold text-slate-900">
-          No se encontró el paciente solicitado
-        </h3>
-        <p className="text-xs text-slate-500 font-mono">
-          {error?.message || 'El identificador de paciente no existe en el sistema.'}
-        </p>
-        <Button variant="secondary" onClick={() => navigate('/pacientes')}>
-          Volver a Pacientes
-        </Button>
-      </div>
+      <ErrorStatePage
+        code={500}
+        title="No fue posible cargar la ficha del paciente"
+        description="Verifica tu conexión e intenta nuevamente en unos momentos."
+        onRetry={() => refetch()}
+        fallbackBackTo="/pacientes"
+      />
     );
   }
 

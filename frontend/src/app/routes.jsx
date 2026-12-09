@@ -1,6 +1,10 @@
 import React from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { RouteErrorBoundary } from '../shared/components/RouteErrorBoundary';
+import { RoleGuard } from '../shared/components/RoleGuard';
+import { NotFoundPage } from '../shared/pages/NotFoundPage';
+import { ForbiddenPage } from '../shared/pages/ForbiddenPage';
 
 // Pacientes
 import { PacientesList } from '../modules/pacientes/pages/PacientesList';
@@ -23,6 +27,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <DashboardLayout />,
+    errorElement: <RouteErrorBoundary />,
     children: [
       {
         index: true,
@@ -63,20 +68,33 @@ export const router = createBrowserRouter([
         path: 'estudios/:id/subir-imagen',
         element: <SubirImagen />,
       },
-      // Auditoría Técnica y Validación del Modelo (Segregado de la navegación clínica)
+      // Auditoría Técnica y Validación del Modelo (Preparada para RBAC)
       {
         path: 'admin/auditoria-modelo',
-        element: <ModelosDashboard />,
+        element: (
+          <RoleGuard allowedRoles={['ADMINISTRADOR', 'AUDITOR']} enforce={false}>
+            <ModelosDashboard />
+          </RoleGuard>
+        ),
       },
       // Redirección retrocompatible de la ruta antigua
       {
         path: 'modelos',
         element: <Navigate to="/admin/auditoria-modelo" replace />,
       },
-      // Fallback a Cola de Revisión
+      // Páginas de estado HTTP clínicas
+      {
+        path: '403',
+        element: <ForbiddenPage />,
+      },
+      {
+        path: '404',
+        element: <NotFoundPage />,
+      },
+      // Fallback 404 real para rutas no existentes
       {
         path: '*',
-        element: <Navigate to="/revision" replace />,
+        element: <NotFoundPage />,
       },
     ],
   },

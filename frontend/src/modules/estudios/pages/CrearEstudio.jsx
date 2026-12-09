@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCrearEstudio } from '../hooks/useEstudios';
 import { usePacientesList } from '../../pacientes/hooks/usePacientes';
@@ -7,6 +7,7 @@ import { TIPO_EXAMEN, TIPO_EXAMEN_LABELS } from '../constants';
 import { ArrowLeft, AlertCircle, FolderPlus } from 'lucide-react';
 
 export const CrearEstudio = () => {
+  const formId = useId();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const preselectedPacienteId = searchParams.get('paciente_id') || '';
@@ -86,23 +87,30 @@ export const CrearEstudio = () => {
         </div>
 
         {error && (
-          <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2 font-sans">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+          <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2 font-sans">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Selección de Paciente */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono">
-              Paciente Clínico *
+            <label
+              htmlFor={`${formId}-paciente`}
+              className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono"
+            >
+              Paciente Clínico <span aria-hidden="true">*</span>
             </label>
             <select
+              id={`${formId}-paciente`}
               name="paciente_id"
               value={formData.paciente_id}
               onChange={handleChange}
               disabled={isLoadingPacientes}
+              required
+              aria-required="true"
+              aria-invalid={Boolean(error && !formData.paciente_id)}
               className="w-full h-10 px-3 text-base sm:text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"
             >
               <option value="">-- Seleccionar paciente activo --</option>
@@ -116,13 +124,19 @@ export const CrearEstudio = () => {
 
           {/* Tipo de Examen */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono">
-              Tipo de Examen Fotográfico *
+            <label
+              htmlFor={`${formId}-tipo-examen`}
+              className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono"
+            >
+              Tipo de Examen Fotográfico <span aria-hidden="true">*</span>
             </label>
             <select
+              id={`${formId}-tipo-examen`}
               name="tipo_examen"
               value={formData.tipo_examen}
               onChange={handleChange}
+              required
+              aria-required="true"
               className="w-full h-10 px-3 text-base sm:text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"
             >
               {Object.keys(TIPO_EXAMEN).map((tipo) => (
@@ -135,10 +149,14 @@ export const CrearEstudio = () => {
 
           {/* Región examinada */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono">
+            <label
+              htmlFor={`${formId}-region`}
+              className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono"
+            >
               Región Examinada (opcional)
             </label>
             <input
+              id={`${formId}-region`}
               type="text"
               name="region_examinada"
               value={formData.region_examinada}
@@ -150,10 +168,14 @@ export const CrearEstudio = () => {
 
           {/* Observaciones clínicas */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono">
+            <label
+              htmlFor={`${formId}-observaciones`}
+              className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono"
+            >
               Observaciones Clínicas (opcional)
             </label>
             <textarea
+              id={`${formId}-observaciones`}
               name="observaciones"
               value={formData.observaciones}
               onChange={handleChange}

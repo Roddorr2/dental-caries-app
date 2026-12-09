@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Button } from '../../../shared/components/Button';
 import { AlertCircle } from 'lucide-react';
 
 export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) => {
+  const formId = useId();
   const [formData, setFormData] = useState({
     dni: '',
     nombres: '',
@@ -54,20 +55,32 @@ export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) =
     }
   };
 
+  const fieldId = (name) => `${formId}-${name}`;
+  const errorId = (name) => `${formId}-${name}-error`;
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
         {/* DNI */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-            DNI (8 dígitos) *
+          <label
+            htmlFor={fieldId('dni')}
+            className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1"
+          >
+            DNI (8 dígitos) <span aria-hidden="true">*</span>
           </label>
           <input
+            id={fieldId('dni')}
             type="text"
+            inputMode="numeric"
             name="dni"
             value={formData.dni}
             onChange={handleChange}
             maxLength={8}
+            required
+            aria-required="true"
+            aria-invalid={Boolean(errors.dni)}
+            aria-describedby={errors.dni ? errorId('dni') : undefined}
             placeholder="72849102"
             className={`w-full h-10 px-3 text-base sm:text-sm font-mono border rounded-lg focus:outline-none focus:ring-1 ${
               errors.dni
@@ -76,21 +89,27 @@ export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) =
             }`}
           />
           {errors.dni && (
-            <p className="mt-1 text-xs text-rose-600 flex items-center gap-1 font-mono">
-              <AlertCircle className="w-3 h-3 shrink-0" /> {errors.dni}
+            <p id={errorId('dni')} role="alert" className="mt-1 text-xs text-rose-700 flex items-center gap-1 font-sans">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {errors.dni}
             </p>
           )}
         </div>
 
         {/* Sexo Biológico */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-            Sexo Biológico *
+          <label
+            htmlFor={fieldId('sexo')}
+            className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1"
+          >
+            Sexo Biológico <span aria-hidden="true">*</span>
           </label>
           <select
+            id={fieldId('sexo')}
             name="sexo"
             value={formData.sexo}
             onChange={handleChange}
+            required
+            aria-required="true"
             className="w-full h-10 px-3 text-base sm:text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 bg-white"
           >
             <option value="M">Masculino</option>
@@ -101,14 +120,22 @@ export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) =
 
         {/* Nombres */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-            Nombres *
+          <label
+            htmlFor={fieldId('nombres')}
+            className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1"
+          >
+            Nombres <span aria-hidden="true">*</span>
           </label>
           <input
+            id={fieldId('nombres')}
             type="text"
             name="nombres"
             value={formData.nombres}
             onChange={handleChange}
+            required
+            aria-required="true"
+            aria-invalid={Boolean(errors.nombres)}
+            aria-describedby={errors.nombres ? errorId('nombres') : undefined}
             placeholder="Juan Alberto"
             className={`w-full h-10 px-3 text-base sm:text-sm border rounded-lg focus:outline-none focus:ring-1 ${
               errors.nombres
@@ -117,22 +144,30 @@ export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) =
             }`}
           />
           {errors.nombres && (
-            <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-              <AlertCircle className="w-3 h-3 shrink-0" /> {errors.nombres}
+            <p id={errorId('nombres')} role="alert" className="mt-1 text-xs text-rose-700 flex items-center gap-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {errors.nombres}
             </p>
           )}
         </div>
 
         {/* Apellidos */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-            Apellidos *
+          <label
+            htmlFor={fieldId('apellidos')}
+            className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1"
+          >
+            Apellidos <span aria-hidden="true">*</span>
           </label>
           <input
+            id={fieldId('apellidos')}
             type="text"
             name="apellidos"
             value={formData.apellidos}
             onChange={handleChange}
+            required
+            aria-required="true"
+            aria-invalid={Boolean(errors.apellidos)}
+            aria-describedby={errors.apellidos ? errorId('apellidos') : undefined}
             placeholder="Pérez Vargas"
             className={`w-full h-10 px-3 text-base sm:text-sm border rounded-lg focus:outline-none focus:ring-1 ${
               errors.apellidos
@@ -141,22 +176,30 @@ export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) =
             }`}
           />
           {errors.apellidos && (
-            <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-              <AlertCircle className="w-3 h-3 shrink-0" /> {errors.apellidos}
+            <p id={errorId('apellidos')} role="alert" className="mt-1 text-xs text-rose-700 flex items-center gap-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {errors.apellidos}
             </p>
           )}
         </div>
 
         {/* Fecha de Nacimiento */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-            Fecha de Nacimiento *
+          <label
+            htmlFor={fieldId('fecha_nacimiento')}
+            className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1"
+          >
+            Fecha de Nacimiento <span aria-hidden="true">*</span>
           </label>
           <input
+            id={fieldId('fecha_nacimiento')}
             type="date"
             name="fecha_nacimiento"
             value={formData.fecha_nacimiento}
             onChange={handleChange}
+            required
+            aria-required="true"
+            aria-invalid={Boolean(errors.fecha_nacimiento)}
+            aria-describedby={errors.fecha_nacimiento ? errorId('fecha_nacimiento') : undefined}
             max={new Date().toISOString().split('T')[0]}
             className={`w-full h-10 px-3 text-base sm:text-sm font-mono border rounded-lg focus:outline-none focus:ring-1 ${
               errors.fecha_nacimiento
@@ -165,22 +208,30 @@ export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) =
             }`}
           />
           {errors.fecha_nacimiento && (
-            <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-              <AlertCircle className="w-3 h-3 shrink-0" /> {errors.fecha_nacimiento}
+            <p id={errorId('fecha_nacimiento')} role="alert" className="mt-1 text-xs text-rose-700 flex items-center gap-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {errors.fecha_nacimiento}
             </p>
           )}
         </div>
 
         {/* Teléfono */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-            Teléfono de Contacto *
+          <label
+            htmlFor={fieldId('telefono')}
+            className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1"
+          >
+            Teléfono de Contacto <span aria-hidden="true">*</span>
           </label>
           <input
+            id={fieldId('telefono')}
             type="tel"
             name="telefono"
             value={formData.telefono}
             onChange={handleChange}
+            required
+            aria-required="true"
+            aria-invalid={Boolean(errors.telefono)}
+            aria-describedby={errors.telefono ? errorId('telefono') : undefined}
             placeholder="987654321"
             className={`w-full h-10 px-3 text-base sm:text-sm font-mono border rounded-lg focus:outline-none focus:ring-1 ${
               errors.telefono
@@ -189,8 +240,8 @@ export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) =
             }`}
           />
           {errors.telefono && (
-            <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-              <AlertCircle className="w-3 h-3 shrink-0" /> {errors.telefono}
+            <p id={errorId('telefono')} role="alert" className="mt-1 text-xs text-rose-700 flex items-center gap-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {errors.telefono}
             </p>
           )}
         </div>
@@ -198,14 +249,22 @@ export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) =
 
       {/* Correo Electrónico */}
       <div>
-        <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-          Correo Electrónico *
+        <label
+          htmlFor={fieldId('email')}
+          className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1"
+        >
+          Correo Electrónico <span aria-hidden="true">*</span>
         </label>
         <input
+          id={fieldId('email')}
           type="email"
           name="email"
           value={formData.email}
           onChange={handleChange}
+          required
+          aria-required="true"
+          aria-invalid={Boolean(errors.email)}
+          aria-describedby={errors.email ? errorId('email') : undefined}
           placeholder="paciente@correo.pe"
           className={`w-full h-10 px-3 text-base sm:text-sm border rounded-lg focus:outline-none focus:ring-1 ${
             errors.email
@@ -214,8 +273,8 @@ export const PacienteForm = ({ onSubmit, isLoading = false, onCancel = null }) =
           }`}
         />
         {errors.email && (
-          <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-            <AlertCircle className="w-3 h-3 shrink-0" /> {errors.email}
+          <p id={errorId('email')} role="alert" className="mt-1 text-xs text-rose-700 flex items-center gap-1">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {errors.email}
           </p>
         )}
       </div>

@@ -44,6 +44,8 @@ apiClient.interceptors.response.use(
             .map((err) => `${err.loc?.slice(1).join('.') || 'campo'}: ${err.msg}`)
             .join(', ');
         }
+      } else if (error.response.status === 403) {
+        message = 'Acceso restringido: no cuenta con permisos suficientes para esta operación.';
       } else if (error.response.status === 404) {
         message = 'Recurso clínico no encontrado.';
       } else if (error.response.status === 409) {

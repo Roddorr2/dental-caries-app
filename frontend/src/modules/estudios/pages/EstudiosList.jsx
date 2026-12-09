@@ -4,6 +4,7 @@ import { useEstudiosList } from '../hooks/useEstudios';
 import { Button } from '../../../shared/components/Button';
 import { Badge } from '../../../shared/components/Badge';
 import { Loader } from '../../../shared/components/Loader';
+import { PageHeader } from '../../../shared/components/PageHeader';
 import { formatDate, formatEstadoPipeline } from '../../../utils/formatters';
 import { TIPO_EXAMEN_LABELS } from '../constants';
 import {
@@ -14,6 +15,8 @@ import {
   ArrowRight,
   FileText,
   User,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 
 export const EstudiosList = () => {
@@ -21,7 +24,7 @@ export const EstudiosList = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedEstado, setSelectedEstado] = useState('TODOS');
 
-  const { data: estudios = [], isLoading, error } = useEstudiosList();
+  const { data: estudios = [], isLoading, isRefetching, error, refetch } = useEstudiosList();
 
   const filteredEstudios = useMemo(() => {
     return estudios.filter((e) => {
@@ -52,39 +55,31 @@ export const EstudiosList = () => {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      {/* Cabecera Clínica */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 rounded-xl p-5 shadow-subtle">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-sm">
-            <Camera className="w-5 h-5 text-slate-100" />
-          </div>
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-              Estudios Fotográficos Intraorales
-            </h2>
-            <p className="text-xs text-slate-500 font-sans">
-              Historial de adquisiciones fotográficas e informes para apoyo al diagnóstico clínico
-            </p>
-          </div>
-        </div>
-
-        <Button
-          variant="primary"
-          icon={Plus}
-          onClick={() => navigate('/estudios/nuevo')}
-          className="shadow-sm self-start sm:self-auto"
-        >
-          Nuevo Estudio
-        </Button>
-      </div>
+      {/* Cabecera Clínica Unificada */}
+      <PageHeader
+        icon={Camera}
+        title="Estudios Fotográficos Intraorales"
+        subtitle="Historial de adquisiciones fotográficas e informes para apoyo al diagnóstico clínico"
+        actions={
+          <Button
+            variant="primary"
+            icon={Plus}
+            onClick={() => navigate('/estudios/nuevo')}
+            className="w-full sm:w-auto shadow-sm"
+          >
+            Nuevo Estudio
+          </Button>
+        }
+      />
 
       {/* Controles de Búsqueda y Filtros */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-subtle flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Input de Búsqueda */}
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <input
-            type="text"
+            type="search"
+            aria-label="Buscar estudios por paciente, DNI o tipo de examen"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Buscar por paciente, DNI o tipo de estudio..."
@@ -93,7 +88,7 @@ export const EstudiosList = () => {
         </div>
 
         {/* Pestañas de Estado */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+        <div role="group" aria-label="Filtrar estudios por estado" className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
           {[
             { id: 'TODOS', label: 'Todos' },
             { id: 'PROCESADO', label: 'Procesados' },
@@ -103,11 +98,12 @@ export const EstudiosList = () => {
             <button
               key={tab.id}
               type="button"
+              aria-pressed={selectedEstado === tab.id}
               onClick={() => setSelectedEstado(tab.id)}
               className={`px-3 py-1.5 text-xs rounded-lg font-medium whitespace-nowrap transition-colors ${
                 selectedEstado === tab.id
                   ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900'
               }`}
             >
               {tab.label}
@@ -120,9 +116,26 @@ export const EstudiosList = () => {
       {isLoading ? (
         <Loader size="lg" message="Cargando repositorio de estudios intraorales..." className="py-20" />
       ) : error ? (
-        <div className="p-8 text-center bg-white border border-rose-200 rounded-xl space-y-2">
-          <p className="text-sm font-semibold text-rose-800">Error al cargar estudios</p>
-          <p className="text-xs text-slate-500 font-sans">{error?.message || 'Error de conexión con el servidor.'}</p>
+        <div role="alert" className="p-8 text-center bg-white border border-rose-200 rounded-xl space-y-3 shadow-subtle flex flex-col items-center">
+          <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Error al cargar estudios</p>
+            <p className="text-xs text-slate-600 font-sans mt-1 max-w-md">
+              No fue posible consultar el listado de estudios en este momento. Verifica tu conexión o intenta nuevamente.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={RefreshCw}
+            onClick={() => refetch()}
+            isLoading={isRefetching}
+            className="text-xs"
+          >
+            Reintentar
+          </Button>
         </div>
       ) : filteredEstudios.length === 0 ? (
         <div className="p-12 text-center bg-white border border-slate-200 rounded-xl space-y-3 shadow-subtle">

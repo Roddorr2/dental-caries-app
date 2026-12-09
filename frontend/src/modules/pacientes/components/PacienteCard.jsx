@@ -43,12 +43,12 @@ export const PacienteCard = ({ paciente, onSelect = null }) => {
               {paciente.apellidos}, {paciente.nombres}
             </h4>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-              <span className="font-mono text-xs text-slate-500 flex items-center gap-1">
-                <CreditCard className="w-3 h-3 text-slate-400" />
+              <span className="font-mono text-xs text-slate-600 flex items-center gap-1">
+                <CreditCard className="w-3 h-3 text-slate-500" aria-hidden="true" />
                 DNI {paciente.dni}
               </span>
               {edad !== null && (
-                <span className="text-xs text-slate-400 font-mono">
+                <span className="text-xs text-slate-600 font-mono">
                   · {edad} años ({SEXO_LABELS[paciente.sexo] || paciente.sexo})
                 </span>
               )}

@@ -8,11 +8,13 @@ import { Modal } from '../../../shared/components/Modal';
 import { PacienteForm } from '../components/PacienteForm';
 import { PacienteCard } from '../components/PacienteCard';
 import { EmptyState } from '../../../shared/components/EmptyState';
+import { PageHeader } from '../../../shared/components/PageHeader';
+import { useStore } from '../../../app/store';
 import { usePagination } from '../../../shared/hooks/usePagination';
 import { useDebounce } from '../../../shared/hooks/useDebounce';
 import { formatDate } from '../../../utils/formatters';
 import { SEXO_LABELS } from '../constants';
-import { UserPlus, Search, AlertCircle, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
+import { UserPlus, Users, Search, AlertCircle, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export const PacientesList = () => {
   const navigate = useNavigate();
@@ -35,6 +37,7 @@ export const PacientesList = () => {
   });
 
   const crearPacienteMutation = useCrearPaciente();
+  const addToast = useStore((s) => s.addToast);
 
   const handleRetry = () => {
     refetch();
@@ -61,6 +64,11 @@ export const PacientesList = () => {
       setErrorMessage(null);
       await crearPacienteMutation.mutateAsync(formData);
       setIsModalOpen(false);
+      addToast?.({
+        type: 'success',
+        title: 'Paciente registrado',
+        message: `${formData.nombres} ${formData.apellidos} fue añadido al directorio clínico.`,
+      });
       refetch();
     } catch (err) {
       setErrorMessage(err.message || 'Error al registrar el paciente');
@@ -144,46 +152,43 @@ export const PacientesList = () => {
   ];
 
   return (
-    <div className="space-y-4 min-w-0">
-      {/* Cabecera de la sección */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-            Gestión de Pacientes
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5 font-sans">
-            Registro de pacientes y archivo de estudios fotográficos intraorales
-          </p>
-        </div>
-
-        <Button
-          variant="primary"
-          icon={UserPlus}
-          onClick={() => setIsModalOpen(true)}
-          className="w-full sm:w-auto"
-        >
-          Registrar Paciente
-        </Button>
-      </div>
+    <div className="max-w-6xl mx-auto space-y-4 min-w-0">
+      {/* Cabecera clínica unificada */}
+      <PageHeader
+        icon={Users}
+        title="Gestión de Pacientes"
+        subtitle="Registro de historias clínicas y archivo de estudios fotográficos intraorales"
+        actions={
+          <Button
+            variant="primary"
+            icon={UserPlus}
+            onClick={() => setIsModalOpen(true)}
+            className="w-full sm:w-auto"
+          >
+            Registrar Paciente
+          </Button>
+        }
+      />
 
       {/* Barra de búsqueda clínica */}
       <div className="bg-white p-2.5 sm:p-3 border border-slate-200 rounded-xl shadow-subtle flex items-center gap-2.5">
-        <Search className="w-4 h-4 text-slate-400 shrink-0 ml-1" />
+        <Search className="w-4 h-4 text-slate-500 shrink-0 ml-1" aria-hidden="true" />
         <input
-          type="text"
+          type="search"
+          aria-label="Buscar pacientes por DNI, nombres o apellidos"
           value={searchTerm}
           onChange={(e) => {
             setSearchTerm(e.target.value);
             setPage(1);
           }}
           placeholder="Buscar por DNI, nombres o apellidos del paciente..."
-          className="w-full text-sm bg-transparent border-none focus:outline-none placeholder:text-slate-400 font-sans"
+          className="w-full text-sm bg-transparent border-none focus:outline-none placeholder:text-slate-500 font-sans"
         />
         {searchTerm && (
           <button
             type="button"
             onClick={() => setSearchTerm('')}
-            className="text-xs text-slate-400 hover:text-slate-600 px-2 py-0.5 font-sans shrink-0"
+            className="text-xs text-slate-600 hover:text-slate-900 px-2 py-0.5 font-sans shrink-0"
           >
             Limpiar
           </button>
@@ -192,7 +197,7 @@ export const PacientesList = () => {
 
       {/* Condicional estricto: Error vs Tabla/Empty State */}
       {error ? (
-        <div className="bg-white border border-rose-200 rounded-xl p-6 shadow-subtle flex flex-col items-center justify-center text-center space-y-3">
+        <div role="alert" className="bg-white border border-rose-200 rounded-xl p-6 shadow-subtle flex flex-col items-center justify-center text-center space-y-3">
           <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
             <AlertCircle className="w-5 h-5" />
           </div>

@@ -4,11 +4,13 @@ import {
   Activity,
   Users,
   FolderOpen,
-  Cpu,
   Menu,
   ShieldCheck,
+  WifiOff,
 } from "lucide-react";
 import { useStore } from "../app/store";
+import { ToastContainer } from "../shared/components/ToastContainer";
+import { useBackendHealth } from "../shared/hooks/useBackendHealth";
 
 export const DashboardLayout = () => {
   const {
@@ -16,6 +18,7 @@ export const DashboardLayout = () => {
     toggleSidebar,
   } = useStore();
   const location = useLocation();
+  const health = useBackendHealth();
 
   const navigation = [
     {
@@ -41,12 +44,30 @@ export const DashboardLayout = () => {
     },
   ];
 
+  const isOffline = health.status === "offline";
+  const isChecking = health.status === "checking";
+
+  const statusDotClass = isOffline
+    ? "bg-rose-500"
+    : isChecking
+    ? "bg-amber-400"
+    : "bg-emerald-500";
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 text-slate-900 font-sans">
+      {/* WCAG 2.4.1: Enlace de salto directo al contenido principal */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-slate-900 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
+      >
+        Saltar al contenido principal
+      </a>
+
       {/* ======================================================== */}
       {/* 1. Desktop Sidebar (md:flex) */}
       {/* ======================================================== */}
       <aside
+        aria-label="Barra lateral de navegación"
         className={`hidden md:flex flex-col border-r border-slate-200 bg-white transition-all duration-150 z-20 shrink-0 ${
           sidebarCollapsed ? "w-16" : "w-64"
         }`}
@@ -75,28 +96,30 @@ export const DashboardLayout = () => {
               <button
                 type="button"
                 onClick={toggleSidebar}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                aria-expanded={!sidebarCollapsed}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                 title="Colapsar menú"
                 aria-label="Colapsar barra lateral"
               >
-                <Menu className="w-4 h-4" />
+                <Menu className="w-4 h-4" aria-hidden="true" />
               </button>
             </>
           ) : (
             <button
               type="button"
               onClick={toggleSidebar}
+              aria-expanded={!sidebarCollapsed}
               className="w-10 h-10 rounded-lg flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
               title="Expandir menú"
               aria-label="Expandir barra lateral"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
           )}
         </div>
 
         {/* Lista de navegación principal desktop */}
-        <nav className="flex-1 px-2 py-3 space-y-1.5 overflow-y-auto">
+        <nav aria-label="Navegación principal" className="flex-1 px-2 py-3 space-y-1.5 overflow-y-auto">
           {navigation.map((item) => {
             const Icon = item.icon;
             return (
@@ -127,7 +150,7 @@ export const DashboardLayout = () => {
           })}
         </nav>
 
-        {/* Footer del sidebar desktop: Estado CDSS y Auditoría Técnica */}
+        {/* Footer del sidebar desktop: Estado CDSS real y Auditoría Técnica */}
         <div
           className={`border-t border-slate-200 bg-slate-50/70 transition-all ${
             sidebarCollapsed
@@ -139,12 +162,18 @@ export const DashboardLayout = () => {
             <div className="space-y-2">
               <div className="flex items-start gap-2 px-1">
                 <span className="relative flex h-2 w-2 mt-1 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  {health.status === "online" && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  )}
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${statusDotClass}`}></span>
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-slate-800 leading-tight">
-                    Motor CDSS: Operativo
+                  <p
+                    className={`text-[11px] font-semibold leading-tight ${
+                      isOffline ? "text-rose-700" : "text-slate-800"
+                    }`}
+                  >
+                    Motor CDSS: {health.label}
                   </p>
                   <p className="text-[10px] font-sans text-slate-500 leading-tight mt-0.5">
                     Protocolo: Caries Coronal (OMS CPO-D / ceo-d)
@@ -157,15 +186,15 @@ export const DashboardLayout = () => {
                 <NavLink
                   to="/admin/auditoria-modelo"
                   className={({ isActive }) =>
-                    `flex items-center gap-1.5 text-[10px] font-mono px-1 py-1 rounded transition-colors ${
+                    `flex items-center gap-1.5 text-[10px] font-mono px-1.5 py-1.5 rounded-md transition-colors ${
                       isActive
-                        ? "text-slate-900 font-semibold bg-slate-200/60"
-                        : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                        ? "text-slate-900 font-semibold bg-slate-200/70"
+                        : "text-slate-500 hover:text-slate-800 hover:bg-slate-100"
                     }`
                   }
                   title="Auditoría técnica de modelos y métricas SaMD"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-slate-500" />
                   <span className="truncate">Auditoría del Modelo CDSS</span>
                 </NavLink>
               </div>
@@ -173,13 +202,15 @@ export const DashboardLayout = () => {
           ) : (
             <NavLink
               to="/admin/auditoria-modelo"
-              title="Motor CDSS: Operativo | Clic para Auditoría Técnica"
+              title={`Motor CDSS: ${health.label} | Clic para Auditoría Técnica`}
               className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-slate-200/70 transition-colors relative text-slate-600 hover:text-slate-900"
             >
               <ShieldCheck className="w-5 h-5 text-slate-600" />
               <span className="absolute top-2 right-2 flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                {health.status === "online" && (
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                )}
+                <span className={`relative inline-flex rounded-full h-2 w-2 ${statusDotClass}`}></span>
               </span>
             </NavLink>
           )}
@@ -203,38 +234,89 @@ export const DashboardLayout = () => {
                 <span className="sm:hidden">DentalApp CDSS</span>
                 <span className="hidden sm:inline">Sistema de Apoyo al Diagnóstico Odontológico</span>
               </h1>
-              <p className="hidden md:block text-[11px] text-slate-400 font-sans truncate">
-                Fotografía Clínica Intraoral & Detección con IA
+              <p className="hidden md:block text-[11px] text-slate-500 font-sans truncate">
+                Fotografía Clínica Intraoral &amp; Detección con IA
               </p>
             </div>
           </div>
 
-          {/* Indicador de integridad y estado del servicio clínico */}
+          {/* Indicador de salud real del servicio clínico */}
           <div className="flex items-center gap-2 shrink-0">
+            {/* Acceso discreto a auditoría en mobile */}
+            <NavLink
+              to="/admin/auditoria-modelo"
+              className={({ isActive }) =>
+                `md:hidden p-1.5 rounded-lg border transition-colors ${
+                  isActive
+                    ? "bg-slate-900 text-white border-slate-900"
+                    : "bg-slate-50 text-slate-600 border-slate-200 hover:text-slate-900"
+                }`
+              }
+              title="Auditoría del Modelo CDSS"
+              aria-label="Auditoría del Modelo CDSS"
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </NavLink>
+
             {/* Indicador desktop */}
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-mono text-slate-700">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Estación Clínica</span>
+            <div
+              role="status"
+              aria-live="polite"
+              className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-mono ${
+                isOffline
+                  ? "bg-rose-50 border-rose-200 text-rose-800"
+                  : isChecking
+                  ? "bg-amber-50 border-amber-200 text-amber-800"
+                  : "bg-slate-100 border-slate-200 text-slate-700"
+              }`}
+              title={
+                isOffline
+                  ? "No fue posible conectar con el servicio clínico"
+                  : "Servicio clínico operativo"
+              }
+            >
+              {isOffline ? (
+                <WifiOff className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
+              ) : (
+                <span className={`w-2 h-2 rounded-full ${statusDotClass}`} aria-hidden="true" />
+              )}
+              <span>
+                {isOffline ? "Servidor Desconectado" : isChecking ? "Conectando..." : "Estación Clínica"}
+              </span>
             </div>
 
             {/* Indicador mobile compacto */}
             <div
-              className="flex sm:hidden items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-mono text-emerald-800"
-              title="Estación Clínica Activa"
+              role="status"
+              aria-live="polite"
+              className={`flex sm:hidden items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-mono ${
+                isOffline
+                  ? "bg-rose-50 border-rose-200 text-rose-800"
+                  : isChecking
+                  ? "bg-amber-50 border-amber-200 text-amber-800"
+                  : "bg-emerald-50 border-emerald-200 text-emerald-800"
+              }`}
+              title={`Estado del servidor: ${health.label}`}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="font-semibold">ONLINE</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${statusDotClass}`} aria-hidden="true" />
+              <span className="font-semibold">
+                {isOffline ? "OFFLINE" : isChecking ? "..." : "ONLINE"}
+              </span>
             </div>
           </div>
         </header>
 
         {/* Canvas de trabajo médico responsivo */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50 p-3 sm:p-5 md:p-6 pb-20 md:pb-6 max-w-full">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50 p-3 sm:p-5 md:p-6 pb-20 md:pb-6 max-w-full focus:outline-none"
+        >
           <Outlet />
         </main>
 
         {/* ======================================================== */}
-        {/* 4. Mobile Bottom Navigation Bar (md:hidden) */}
+        {/* 3. Mobile Bottom Navigation Bar (md:hidden) */}
         {/* ======================================================== */}
         <nav
           aria-label="Navegación inferior móvil"
@@ -250,7 +332,7 @@ export const DashboardLayout = () => {
                 className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-lg transition-colors select-none ${
                   isActive
                     ? "text-slate-900 font-semibold"
-                    : "text-slate-400 hover:text-slate-700 active:text-slate-900 font-normal"
+                    : "text-slate-500 hover:text-slate-700 active:text-slate-900 font-normal"
                 }`}
               >
                 <div
@@ -267,6 +349,9 @@ export const DashboardLayout = () => {
             );
           })}
         </nav>
+
+        {/* Contenedor global de notificaciones clínicas */}
+        <ToastContainer />
       </div>
     </div>
   );

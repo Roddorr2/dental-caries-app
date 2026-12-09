@@ -22,6 +22,7 @@ export const ModeloCard = ({ modelo, isSelected = false, onSelect = null }) => {
     <div
       role={onSelect ? 'button' : undefined}
       tabIndex={onSelect ? 0 : undefined}
+      aria-pressed={onSelect ? isSelected : undefined}
       onClick={() => onSelect && onSelect(modelo)}
       onKeyDown={(e) => {
         if (onSelect && (e.key === 'Enter' || e.key === ' ')) {
@@ -69,21 +70,21 @@ export const ModeloCard = ({ modelo, isSelected = false, onSelect = null }) => {
       {/* Grid de Métricas de Validación Clínica */}
       <div className="grid grid-cols-3 gap-1.5 sm:gap-2 pt-3 border-t border-slate-100 text-center font-mono">
         <div className="p-2 bg-slate-50 rounded border border-slate-100 min-w-0">
-          <span className="text-[8.5px] sm:text-[9px] text-slate-400 uppercase block tracking-tight">F1-Score</span>
+          <span className="text-[10px] text-slate-600 uppercase block tracking-tight">F1-Score</span>
           <span className={`text-xs sm:text-sm font-bold block mt-0.5 ${f1_score >= 0.85 ? 'text-emerald-700' : 'text-slate-800'}`}>
             {formatConfidence(f1_score)}
           </span>
         </div>
 
         <div className="p-2 bg-slate-50 rounded border border-slate-100 min-w-0">
-          <span className="text-[8.5px] sm:text-[9px] text-slate-400 uppercase block tracking-tight">Precisión</span>
+          <span className="text-[10px] text-slate-600 uppercase block tracking-tight">Precisión</span>
           <span className="text-xs sm:text-sm font-bold text-slate-800 block mt-0.5">
             {formatConfidence(precision_score)}
           </span>
         </div>
 
         <div className="p-2 bg-slate-50 rounded border border-slate-100 min-w-0">
-          <span className="text-[8.5px] sm:text-[9px] text-slate-400 uppercase block tracking-tight">Sensibilidad</span>
+          <span className="text-[10px] text-slate-600 uppercase block tracking-tight">Sensibilidad</span>
           <span className="text-xs sm:text-sm font-bold text-slate-800 block mt-0.5">
             {formatConfidence(recall_score)}
           </span>

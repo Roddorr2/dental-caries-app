@@ -1,10 +1,11 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useId, useEffect } from 'react';
 import { UploadCloud, AlertCircle, Image as ImageIcon, Check, CheckCircle } from 'lucide-react';
 import { computeSHA256 } from '../../../utils/sha256';
 import { Button } from '../../../shared/components/Button';
 import { TIPO_VISTA } from '../constants';
 
 export const ImagenUploader = ({ onUpload, isLoading = false }) => {
+  const uploaderId = useId();
   const [dragActive, setDragActive] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -17,6 +18,12 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
   const [error, setError] = useState(null);
 
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   const processFile = async (file) => {
     if (!file) return;
@@ -110,8 +117,8 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
       </div>
 
       {error && (
-        <div className="p-3 bg-rose-50 border border-rose-200 rounded text-xs text-rose-800 flex items-center gap-2 font-mono">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2 font-sans">
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
@@ -153,7 +160,7 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
           <p className="text-xs font-semibold text-slate-800">
             Arrastre la fotografía intraoral aquí o haga clic para seleccionar archivo
           </p>
-          <p className="text-[11px] text-slate-400 mt-1">
+          <p className="text-[11px] text-slate-600 mt-1">
             Formatos admitidos: JPG, JPEG, PNG · Integridad clínica y verificación automática
           </p>
         </div>
@@ -211,12 +218,18 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
           {/* Formulario de parámetros clínicos para la imagen */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 pt-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono">
-                Tipo de Vista *
+              <label
+                htmlFor={`${uploaderId}-tipo-vista`}
+                className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono"
+              >
+                Tipo de Vista <span aria-hidden="true">*</span>
               </label>
               <select
+                id={`${uploaderId}-tipo-vista`}
                 value={tipoVista}
                 onChange={(e) => setTipoVista(e.target.value)}
+                required
+                aria-required="true"
                 className="w-full h-10 px-3 text-base sm:text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"
               >
                 <option value={TIPO_VISTA.OCLUSAL_MANDIBULAR}>Oclusal Mandibular</option>
@@ -228,9 +241,9 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono">
+              <span className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 font-mono">
                 Control de Calidad Inicial
-              </label>
+              </span>
               <div className="flex items-center gap-4 h-10">
                 <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input

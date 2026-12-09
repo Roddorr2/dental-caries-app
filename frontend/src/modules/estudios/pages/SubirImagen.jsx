@@ -5,6 +5,8 @@ import { ImagenUploader } from '../components/ImagenUploader';
 import { Button } from '../../../shared/components/Button';
 import { Badge } from '../../../shared/components/Badge';
 import { Loader } from '../../../shared/components/Loader';
+import { ErrorStatePage } from '../../../shared/components/ErrorStatePage';
+import { useStore } from '../../../app/store';
 import { formatDate, formatEstadoPipeline } from '../../../utils/formatters';
 import { TIPO_EXAMEN_LABELS } from '../constants';
 import { ArrowLeft, Sparkles, CheckCircle2, AlertCircle, Image as ImageIcon } from 'lucide-react';
@@ -13,9 +15,15 @@ export const SubirImagen = () => {
   const { id: estudioId } = useParams();
   const navigate = useNavigate();
 
-  const { data: estudio, isLoading: isLoadingEstudio, refetch } = useEstudioDetail(estudioId);
+  const {
+    data: estudio,
+    isLoading: isLoadingEstudio,
+    error: estudioError,
+    refetch,
+  } = useEstudioDetail(estudioId);
   const agregarImagenMutation = useAgregarImagen(estudioId);
   const solicitarAnalisisMutation = useSolicitarAnalisis(estudioId);
+  const addToast = useStore((s) => s.addToast);
 
   const [successMessage, setSuccessMessage] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
@@ -25,10 +33,14 @@ export const SubirImagen = () => {
       setErrorMessage(null);
       await agregarImagenMutation.mutateAsync(formData);
 
-      setSuccessMessage('Fotografía intraoral registrada correctamente con URL temporal de lectura generada.');
+      const msg = 'Fotografía intraoral registrada correctamente.';
+      setSuccessMessage(msg);
+      addToast?.({ type: 'success', title: 'Imagen cargada', message: msg });
       refetch();
     } catch (err) {
-      setErrorMessage(err.message || 'Error al agregar la fotografía al estudio.');
+      const msg = err.message || 'Error al agregar la fotografía al estudio.';
+      setErrorMessage(msg);
+      addToast?.({ type: 'error', title: 'Error al subir fotografía', message: msg });
     }
   };
 
@@ -38,16 +50,58 @@ export const SubirImagen = () => {
       // Ejecución directa del motor CDSS de producción (best.pt)
       const res = await solicitarAnalisisMutation.mutateAsync();
       const inferenciaId = res?.inferencia_id || res?.id;
+      addToast?.({
+        type: 'info',
+        title: 'Análisis IA iniciado',
+        message: 'El motor CDSS está procesando las fotografías del estudio.',
+      });
       // Redirigir al detalle del estudio para monitorear pipeline inline
       navigate(`/estudios/${estudioId}?inferencia_id=${inferenciaId}`);
     } catch (err) {
-      setErrorMessage(err.message || 'Error al solicitar el análisis clínico con CDSS.');
+      const msg = err.message || 'Error al solicitar el análisis clínico con CDSS.';
+      setErrorMessage(msg);
+      addToast?.({ type: 'error', title: 'No se pudo iniciar el análisis', message: msg });
     }
   };
 
 
   if (isLoadingEstudio) {
     return <Loader size="lg" message="Cargando estudio..." className="py-20" />;
+  }
+
+  if (estudioError?.status === 403) {
+    return (
+      <ErrorStatePage
+        code={403}
+        title="Sin permisos para adjuntar fotografías a este estudio"
+        primaryLabel="Volver a Estudios"
+        primaryTo="/estudios"
+      />
+    );
+  }
+
+  if (estudioError?.status === 404 || (!estudioError && !estudio)) {
+    return (
+      <ErrorStatePage
+        code={404}
+        title="Estudio fotográfico no encontrado"
+        description="No es posible cargar imágenes porque el estudio solicitado no existe o ya no está disponible."
+        primaryLabel="Volver a Estudios"
+        primaryTo="/estudios"
+      />
+    );
+  }
+
+  if (estudioError) {
+    return (
+      <ErrorStatePage
+        code={500}
+        title="No fue posible cargar el estudio"
+        description="Verifica tu conexión e intenta nuevamente en unos momentos."
+        onRetry={() => refetch()}
+        fallbackBackTo="/estudios"
+      />
+    );
   }
 
   const imagenes = estudio?.imagenes || [];
@@ -105,15 +159,15 @@ export const SubirImagen = () => {
       </div>
 
       {successMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded text-xs text-emerald-800 flex items-center gap-2 font-mono">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+        <div role="status" className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center gap-2 font-sans">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" aria-hidden="true" />
           <span>{successMessage}</span>
         </div>
       )}
 
       {errorMessage && (
-        <div className="p-3 bg-rose-50 border border-rose-200 rounded text-xs text-rose-800 flex items-center gap-2 font-mono">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+        <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2 font-sans">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
       )}
