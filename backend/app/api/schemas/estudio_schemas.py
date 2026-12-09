@@ -39,35 +39,10 @@ class EstudioCreate(BaseModel):
 
 
 class ImagenCreate(BaseModel):
-    """
-    Request body para agregar una imagen a un estudio.
+    """Image metadata supplied alongside the multipart file upload."""
 
-    Attributes
-    ----------
-    tipo_vista : str
-        Vista de la imagen: OCLUSAL_MANDIBULAR | OCLUSAL_MAXILAR |
-        FRONTAL_VESTIBULAR | LATERAL_DERECHA | LATERAL_IZQUIERDA.
-    formato : str
-        Formato del archivo: jpg | jpeg | png.
-    ruta_almacenamiento : str
-        Ruta donde fue guardado el archivo en storage.
-    nombre_archivo : str
-        Nombre original del archivo.
-    hash_sha256 : str
-        Hash SHA-256 del archivo (64 caracteres hex).
-    calidad_suficiente : bool
-        True si la imagen tiene calidad suficiente para análisis.
-    nitidez : float | None
-        Puntuación de nitidez (0.0 - 1.0). Opcional.
-    iluminacion : float | None
-        Puntuación de iluminación (0.0 - 1.0). Opcional.
-    """
-
+    file: str | None = Field(default=None, description="Archivo de imagen JPG o PNG enviado en multipart/form-data.")
     tipo_vista: str = Field(..., pattern=r"^(OCLUSAL_MANDIBULAR|OCLUSAL_MAXILAR|FRONTAL_VESTIBULAR|LATERAL_DERECHA|LATERAL_IZQUIERDA)$")
-    formato: str = Field(..., pattern=r"^(jpg|jpeg|png|JPG|JPEG|PNG)$")
-    ruta_almacenamiento: str = Field(..., max_length=500)
-    nombre_archivo: str = Field(..., max_length=255)
-    hash_sha256: str = Field(..., min_length=64, max_length=64)
     calidad_suficiente: bool
     nitidez: float | None = Field(default=None, ge=0.0, le=1.0)
     iluminacion: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -97,8 +72,11 @@ class ImagenResponse(BaseModel):
     tipo_vista: str
     formato: str
     nombre_archivo: str
+    hash_sha256: str
     calidad_suficiente: bool
     created_at: datetime
+    url: str
+    url_expires_at: datetime
 
     model_config = {"from_attributes": True}
 
@@ -148,4 +126,4 @@ class EstudioListItemResponse(BaseModel):
     diagnostico_id: UUID | None = None
     created_at: datetime
 
-    model_config = {"from_attributes": True}
+    model_config = {"from_attributes": True}

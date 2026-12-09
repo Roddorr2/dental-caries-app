@@ -6,9 +6,18 @@ export const apiClient = axios.create({
   baseURL,
   timeout: 15000,
   headers: {
-    'Content-Type': 'application/json',
     Accept: 'application/json',
   },
+});
+
+// Interceptor de peticiones para permitir multipart/form-data con boundary automático
+apiClient.interceptors.request.use((config) => {
+  if (config.data instanceof FormData) {
+    if (config.headers) {
+      delete config.headers['Content-Type'];
+    }
+  }
+  return config;
 });
 
 // Interceptor de respuestas para estandarizar datos y manejar errores clínicos contextualmente

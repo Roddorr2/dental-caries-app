@@ -147,11 +147,13 @@ class FormatoImagen(ValueObject):
     """
     value : str
 
-    _VALORES_PERMITIDOS = frozenset({"jpg", "jpeg", "png", "JPG", "JPEG", "PNG"})
+    _VALORES_PERMITIDOS = frozenset({"JPG", "JPEG", "PNG"})
 
     def __post_init__(self) -> None:
-        if self.value not in self._VALORES_PERMITIDOS:
+        normalized = self.value.upper()
+        if normalized not in self._VALORES_PERMITIDOS:
             raise ValueError(f"Formato inválido: {self.value}. Permitidos: {self._VALORES_PERMITIDOS}")
+        object.__setattr__(self, "value", normalized)
 
 @dataclass(frozen=True)
 class CalidadImagen(ValueObject):

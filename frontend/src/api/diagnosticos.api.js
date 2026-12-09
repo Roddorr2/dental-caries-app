@@ -17,6 +17,10 @@ export const diagnosticosApi = {
     return apiClient.get('/diagnosticos/odontologos');
   },
 
+  obtenerUltimoPorEstudio: (estudioId) => {
+    return apiClient.get(`/diagnosticos/estudio/${estudioId}/ultimo`);
+  },
+
   /**
    * Consulta la cola de revisión de diagnósticos pendientes
    * @param {Object} [params]

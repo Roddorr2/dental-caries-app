@@ -20,21 +20,12 @@ export const SubirImagen = () => {
   const [successMessage, setSuccessMessage] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
 
-  const handleUploadImage = async (imagenPayload) => {
+  const handleUploadImage = async (formData) => {
     try {
       setErrorMessage(null);
-      await agregarImagenMutation.mutateAsync({
-        tipo_vista: imagenPayload.tipo_vista,
-        formato: imagenPayload.formato,
-        ruta_almacenamiento: imagenPayload.ruta_almacenamiento,
-        nombre_archivo: imagenPayload.nombre_archivo,
-        hash_sha256: imagenPayload.hash_sha256,
-        calidad_suficiente: imagenPayload.calidad_suficiente,
-        nitidez: imagenPayload.nitidez,
-        iluminacion: imagenPayload.iluminacion,
-      });
+      await agregarImagenMutation.mutateAsync(formData);
 
-      setSuccessMessage('Fotografía intraoral registrada correctamente con hash SHA-256 verificado.');
+      setSuccessMessage('Fotografía intraoral registrada correctamente con URL temporal de lectura generada.');
       refetch();
     } catch (err) {
       setErrorMessage(err.message || 'Error al agregar la fotografía al estudio.');
@@ -148,19 +139,32 @@ export const SubirImagen = () => {
             {imagenes.map((img) => (
               <div
                 key={img.id}
-                className="border border-slate-200 rounded p-3 bg-slate-50 space-y-2 text-xs"
+                className="border border-slate-200 rounded overflow-hidden bg-slate-50 text-xs flex flex-col"
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-800 truncate">
-                    {img.nombre_archivo}
-                  </span>
-                  <Badge variant="neutral" size="sm">
-                    {img.tipo_vista}
-                  </Badge>
+                <div className="h-32 bg-slate-900 flex items-center justify-center overflow-hidden">
+                  {img.url ? (
+                    <img
+                      src={img.url}
+                      alt={`Fotografía intraoral ${img.tipo_vista} - ${img.nombre_archivo}`}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon className="w-8 h-8 text-slate-600" />
+                  )}
                 </div>
-                <div className="flex items-center justify-between text-slate-500 font-mono text-[11px]">
-                  <span>{img.formato.toUpperCase()}</span>
-                  <span>{formatDate(img.created_at)}</span>
+                <div className="p-3 space-y-2 bg-white">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800 truncate">
+                      {img.nombre_archivo}
+                    </span>
+                    <Badge variant="neutral" size="sm">
+                      {img.tipo_vista}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-500 font-mono text-[11px]">
+                    <span>{img.formato.toUpperCase()}</span>
+                    <span>{formatDate(img.created_at)}</span>
+                  </div>
                 </div>
               </div>
             ))}

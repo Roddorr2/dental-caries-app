@@ -32,6 +32,7 @@ from app.core.config.dependencies import (
     get_odontologo_repository,
 )
 from app.domain.diagnosticos.value_objects import DiagnosticoId
+from app.domain.estudios.value_objects import EstudioId
 from app.domain.shared.domain_exception import DomainException
 from app.infrastructure.repositories.diagnostico_repo import SQLAlchemyDiagnosticoRepository
 from app.infrastructure.repositories.odontologo_repo import SQLAlchemyOdontologoRepository
@@ -103,6 +104,24 @@ def cola_revision(
             offset=offset,
         )
     )
+
+
+@router.get(
+    "/estudio/{estudio_id}/ultimo",
+    response_model=dict,
+    summary="Obtener el diagnóstico más reciente de un estudio",
+)
+def obtener_ultimo_diagnostico_estudio(
+    estudio_id: UUID,
+    repo: SQLAlchemyDiagnosticoRepository = Depends(get_diagnostico_repository),
+):
+    diagnosticos = repo.get_by_estudio_id(EstudioId(estudio_id))
+    if not diagnosticos:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No hay diagnósticos para el estudio '{estudio_id}'.",
+        )
+    return {"id": str(diagnosticos[0].id)}
 
 
 @router.get(

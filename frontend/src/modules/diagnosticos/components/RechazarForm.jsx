@@ -13,9 +13,8 @@ export const RechazarForm = ({ diagnostico, onRechazar, isLoading = false, onCan
   useEffect(() => {
     let isMounted = true;
     diagnosticosApi.obtenerOdontologosAutorizados()
-      .then((res) => {
+      .then((data) => {
         if (!isMounted) return;
-        const data = res?.data || [];
         setOdontologos(data);
         if (data.length > 0) {
           setSelectedOdontologoId(data[0].id);

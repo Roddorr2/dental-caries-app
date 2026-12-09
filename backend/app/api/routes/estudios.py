@@ -11,9 +11,16 @@ Endpoints:
     POST /estudios/{id}/analisis            → solicitar análisis IA (CDSS)
 """
 
-from uuid import UUID
+import hashlib
+import io
+import logging
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
+from PIL import Image, UnidentifiedImageError
 from app.infrastructure.ml.worker import ejecutar_inferencia
 
 from app.api.schemas.estudio_schemas import (
@@ -31,6 +38,7 @@ from app.application.handlers.solicitar_analisis import SolicitarAnalisisIAHandl
 from app.core.config.dependencies import (
     DBSession,
     get_estudio_repository,
+    get_image_storage,
     get_inferencia_repository,
     get_modelo_repository,
     get_paciente_repository,
@@ -44,8 +52,100 @@ from app.infrastructure.repositories.estudio_repo import SQLAlchemyEstudioReposi
 from app.infrastructure.repositories.inferencia_repo import SQLAlchemyInferenciaRepository
 from app.infrastructure.repositories.modelo_repo import SQLAlchemyModeloMLRepository
 from app.infrastructure.repositories.paciente_repo import SQLAlchemyPacienteRepository
+from app.infrastructure.storage.neon_image_storage import ImageStorageError, NeonImageStorage
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/estudios", tags=["Estudios"])
+
+_UUID_PREFIX_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}_"
+)
+_ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png"}
+_ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+
+
+def _extract_original_filename(ruta_almacenamiento: str) -> str:
+    basename = ruta_almacenamiento.split("/")[-1]
+    return _UUID_PREFIX_RE.sub("", basename, count=1)
+
+
+def _validate_image_upload(file: UploadFile, file_bytes: bytes) -> tuple[str, str, str]:
+    if file.filename is None or not file.filename.strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Falta el nombre del archivo.",
+        )
+
+    original_name = Path(file.filename).name
+    extension = Path(original_name).suffix.lower()
+    if extension not in _ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Formato de archivo no admitido. Solo se permiten imágenes JPG, JPEG o PNG.",
+        )
+
+    if file.content_type not in _ALLOWED_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Tipo de contenido no admitido. Solo se permiten imágenes JPG o PNG.",
+        )
+
+    if not file_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="El archivo de imagen está vacío.",
+        )
+
+    try:
+        with Image.open(io.BytesIO(file_bytes)) as pil_img:
+            detected_format = (pil_img.format or "").upper()
+            pil_img.verify()
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="El archivo no corresponde a una imagen JPG o PNG válida.",
+        ) from exc
+
+    if detected_format not in {"JPEG", "PNG"}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Formato de imagen no admitido. Solo se permiten JPG o PNG.",
+        )
+
+    expected_content_type = "image/png" if detected_format == "PNG" else "image/jpeg"
+    if file.content_type != expected_content_type:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="El tipo de contenido no coincide con el formato real de la imagen.",
+        )
+
+    formato = "PNG" if detected_format == "PNG" else "JPG"
+    return original_name, formato, expected_content_type
+
+
+def _build_image_response(
+    img: ImagenIntraoralORM,
+    storage: NeonImageStorage,
+) -> ImagenResponse:
+    try:
+        url, url_expires_at = storage.create_read_url(img.ruta_almacenamiento)
+    except ImageStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No fue posible generar la URL firmada de la imagen.",
+        ) from exc
+
+    return ImagenResponse(
+        id=img.id,
+        tipo_vista=img.tipo_vista,
+        formato=img.formato,
+        nombre_archivo=_extract_original_filename(img.ruta_almacenamiento),
+        hash_sha256=img.hash_sha256,
+        calidad_suficiente=img.calidad_suficiente,
+        created_at=img.created_at,
+        url=url,
+        url_expires_at=url_expires_at,
+    )
 
 
 @router.get(
@@ -129,6 +229,7 @@ def crear_estudio(
 def obtener_estudio(
     estudio_id: UUID,
     db: DBSession,
+    storage: NeonImageStorage = Depends(get_image_storage),
 ):
     """
     Obtiene un estudio por su ID, incluyendo sus imágenes intraorales asociadas.
@@ -144,56 +245,104 @@ def obtener_estudio(
         paciente_id=estudio.paciente_id,
         tipo_examen=estudio.tipo_examen,
         estado_procesamiento=estudio.estado_procesamiento,
-        imagenes=[
-            ImagenResponse(
-                id=img.id,
-                tipo_vista=img.tipo_vista,
-                formato=img.formato,
-                nombre_archivo=img.ruta_almacenamiento.split("/")[-1],
-                calidad_suficiente=img.calidad_suficiente,
-                created_at=img.created_at,
-            )
-            for img in estudio.imagenes
-        ],
+        imagenes=[_build_image_response(img, storage) for img in estudio.imagenes],
         created_at=estudio.created_at,
     )
 
 
 @router.post(
     "/{estudio_id}/imagenes",
-    response_model=dict,
+    response_model=ImagenResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Agregar imagen a un estudio",
 )
 def agregar_imagen(
     estudio_id: UUID,
-    body: ImagenCreate,
     db: DBSession,
     repo: SQLAlchemyEstudioRepository = Depends(get_estudio_repository),
+    storage: NeonImageStorage = Depends(get_image_storage),
+    file: UploadFile = File(..., description="Archivo de imagen JPG/PNG"),
+    tipo_vista: str = Form(...),
+    calidad_suficiente: bool = Form(...),
+    nitidez: float | None = Form(default=None),
+    iluminacion: float | None = Form(default=None),
 ):
     """
-    Agrega una imagen intraoral a un estudio existente.
+    Guarda una imagen intraoral en almacenamiento privado y devuelve la URL firmada.
     """
+    try:
+        payload = ImagenCreate(
+            tipo_vista=tipo_vista,
+            calidad_suficiente=calidad_suficiente,
+            nitidez=nitidez,
+            iluminacion=iluminacion,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    file_bytes = file.file.read()
+    original_name, formato, content_type = _validate_image_upload(file, file_bytes)
+    digest = hashlib.sha256(file_bytes).hexdigest()
+
+    object_key = f"estudios/{estudio_id}/{uuid4()}_{original_name}"
+    uploaded = False
+    try:
+        storage.upload(object_key, file_bytes, content_type)
+        uploaded = True
+        url, url_expires_at = storage.create_read_url(object_key)
+    except ImageStorageError as exc:
+        if uploaded:
+            try:
+                storage.delete(object_key)
+            except ImageStorageError:
+                logger.warning("No se pudo eliminar objeto huérfano '%s' tras error de URL firmada.", object_key)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No fue posible guardar la imagen en almacenamiento privado.",
+        ) from exc
+
     try:
         handler = AgregarImagenHandler(repo)
         imagen_id = handler.handle(
             AgregarImagenCommand(
                 estudio_id=estudio_id,
-                tipo_vista=body.tipo_vista,
-                formato=body.formato,
-                ruta_almacenamiento=body.ruta_almacenamiento,
-                nombre_archivo=body.nombre_archivo,
-                hash_sha256=body.hash_sha256,
-                calidad_suficiente=body.calidad_suficiente,
-                nitidez=body.nitidez,
-                iluminacion=body.iluminacion,
+                tipo_vista=payload.tipo_vista,
+                formato=formato,
+                ruta_almacenamiento=object_key,
+                nombre_archivo=original_name,
+                hash_sha256=digest,
+                calidad_suficiente=payload.calidad_suficiente,
+                nitidez=payload.nitidez,
+                iluminacion=payload.iluminacion,
             )
         )
         db.commit()
-        return {"id": str(imagen_id)}
     except DomainException as e:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        try:
+            storage.delete(object_key)
+        except ImageStorageError:
+            logger.warning("No se pudo eliminar objeto huérfano '%s' tras conflicto de dominio.", object_key)
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    except Exception:
+        db.rollback()
+        try:
+            storage.delete(object_key)
+        except ImageStorageError:
+            logger.warning("No se pudo eliminar objeto huérfano '%s' tras error de persistencia.", object_key)
+        raise
+
+    return ImagenResponse(
+        id=imagen_id,
+        tipo_vista=payload.tipo_vista,
+        formato=formato,
+        nombre_archivo=original_name,
+        hash_sha256=digest,
+        calidad_suficiente=payload.calidad_suficiente,
+        created_at=datetime.now(timezone.utc),
+        url=url,
+        url_expires_at=url_expires_at,
+    )
 
 
 @router.post(
@@ -246,4 +395,4 @@ def solicitar_analisis(
         return {"inferencia_id": str(inferencia_id), "modelo_ml_id": str(modelo_id)}
     except DomainException as e:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

@@ -24,13 +24,19 @@ export const HallazgoBbox = ({
 }) => {
   const containerRef = useRef(null);
   const imgRef = useRef(null);
+  const [imageError, setImageError] = useState(false);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [hoveredHallazgoId, setHoveredHallazgoId] = useState(null);
+
+  useEffect(() => {
+    setImageError(false);
+    setDimensions({ width: 0, height: 0 });
+  }, [src]);
 
   // Sincronización estricta de dimensiones con <img> mediante ResizeObserver
   useLayoutEffect(() => {
     const imgEl = imgRef.current;
-    if (!imgEl) return;
+    if (!imgEl || !src || imageError) return;
 
     const updateDimensions = () => {
       if (imgEl) {
@@ -63,7 +69,7 @@ export const HallazgoBbox = ({
       resizeObserver.disconnect();
       imgEl.removeEventListener('load', updateDimensions);
     };
-  }, [src]);
+  }, [src, imageError]);
 
   // Conversión de coordenadas clínicas normalizadas (0.0 a 1.0) o absolutas a píxeles DOM
   const computePixelCoords = (h) => {
@@ -101,14 +107,28 @@ export const HallazgoBbox = ({
       ref={containerRef}
       className={`relative inline-block overflow-hidden select-none bg-black rounded-lg border border-slate-300 ${className}`}
     >
-      {/* Radiografía base */}
-      <img
-        ref={imgRef}
-        src={src}
-        alt={alt}
-        className="block max-w-full h-auto object-contain mx-auto"
-        draggable={false}
-      />
+      {/* Fotografía clínica base */}
+      {!src || imageError ? (
+        <div className="min-h-[240px] min-w-[280px] px-6 py-10 flex flex-col items-center justify-center text-center text-xs font-mono text-slate-300 bg-slate-900">
+          <p className="font-semibold text-rose-300">
+            Fotografía clínica no disponible
+          </p>
+          <p className="text-[11px] text-slate-400 mt-1">
+            {imageError
+              ? 'No fue posible cargar la imagen desde la URL firmada.'
+              : 'Este estudio no tiene una URL de imagen disponible.'}
+          </p>
+        </div>
+      ) : (
+        <img
+          ref={imgRef}
+          src={src}
+          alt={alt}
+          onError={() => setImageError(true)}
+          className="block max-w-full h-auto object-contain mx-auto"
+          draggable={false}
+        />
+      )}
 
       {/* SVG Overlay absoluto posicionado sobre <img> */}
       {dimensions.width > 0 && dimensions.height > 0 && (

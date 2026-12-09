@@ -20,15 +20,22 @@ Variables opcionales (tienen defaults):
     MAX_IMAGES_PER_STUDY=10
 """
 
+from pathlib import Path
+
+from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field
+
+_BACKEND_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+load_dotenv(_BACKEND_ENV_FILE, override=False)
 
 class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(_BACKEND_ENV_FILE),
         env_file_encoding="utf-8",
         case_sensitive=False,
+        extra="ignore",
     )
 
     APP_NAME: str = Field(default="Dental Diagnostic API")
@@ -80,6 +87,32 @@ class Settings(BaseSettings):
     MAX_IMAGES_PER_STUDY: int = Field(
         default=10,
         description="Máximo de imágenes permitidos por estudio imagenológico."
+    )
+
+    AWS_ENDPOINT_URL_S3: str | None = Field(
+        default=None,
+        description="Endpoint S3 privado (Neon Object Storage / MinIO).",
+    )
+    AWS_REGION: str | None = Field(
+        default=None,
+        description="Región S3 para firma de URLs.",
+    )
+    AWS_ACCESS_KEY_ID: str | None = Field(
+        default=None,
+        description="Access key para el bucket privado de imágenes.",
+    )
+    AWS_SECRET_ACCESS_KEY: str | None = Field(
+        default=None,
+        description="Secret key para el bucket privado de imágenes.",
+    )
+    IMAGE_STORAGE_BUCKET: str = Field(
+        default="images",
+        description="Nombre del bucket privado para imágenes clínicas.",
+    )
+    IMAGE_URL_TTL_SECONDS: int = Field(
+        default=900,
+        ge=60,
+        description="Tiempo de expiración (segundos) de las URLs firmadas.",
     )
 
 SettingsClass = Settings
