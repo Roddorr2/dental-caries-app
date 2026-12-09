@@ -307,3 +307,64 @@ Bitácora de eventos clínicos inmutables (*append-only*).
 | `estado_nuevo` | `ENUM` (`estado_diag_audit_enum`)| No | `'VALIDADO', 'RECHAZADO', ...` | Estado resultante tras la acción. |
 | `notas` | `TEXT` | Sí | — | Notas explicativas asociadas al cambio de estado. |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | No | Default: `NOW()` | Timestamp UTC inalterable del evento. |
+
+---
+
+## 3. Modelos de Lectura CQRS (Read Models) e Índices de Métricas
+
+### 3.1 Tabla: `rm_estadisticas_modelo`
+Proyección sincronizada de forma idempotente vía `InMemoryEventBus` tras eventos `DiagnosticoSugeridoPorIA`, `DiagnosticoValidado` y `DiagnosticoRechazado`.
+
+| Columna | Tipo de Dato | Nulo | Restricciones / Índices | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | PK | Identificador de la proyección. |
+| `modelo_ml_id` | `UUID` | No | UNIQUE, INDEX | Referencia lógica al modelo en `modelos_ml`. |
+| `nombre_modelo` | `VARCHAR(100)` | No | — | Nombre desnormalizado del modelo. |
+| `version` | `VARCHAR(20)` | No | — | Versión desnormalizada del modelo. |
+| `total_diagnosticos` | `INTEGER` | No | Default: `0` | Total de diagnósticos generados por el modelo. |
+| `total_validados` | `INTEGER` | No | Default: `0` | Total de diagnósticos aprobados por odontólogos. |
+| `total_rechazados` | `INTEGER` | No | Default: `0` | Total de diagnósticos rechazados por odontólogos. |
+| `tasa_validacion` | `FLOAT` | No | Default: `0.0` | $\text{validados} / (\text{validados} + \text{rechazados})$, `0.0` si no hay revisados. |
+| `tasa_segunda_opinion` | `FLOAT` | No | Default: `0.0` | $\text{casos\_baja\_confianza} / \text{total\_diagnosticos}$, `0.0` si total es `0`. |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE` | No | Default: `NOW()` | Último recálculo idempotente. |
+
+### 3.2 Tabla: `rm_cola_revision`
+Proyección desnormalizada de diagnósticos pendientes de revisión clínica (`SUGERIDO_IA` / `EN_REVISION`).
+
+| Columna | Tipo de Dato | Nulo | Restricciones / Índices | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | PK | Identificador de entrada en cola. |
+| `diagnostico_id` | `UUID` | No | UNIQUE, INDEX | Diagnóstico pendiente. |
+| `paciente_id` | `UUID` | No | INDEX | Paciente asociado. |
+| `estudio_id` | `UUID` | No | — | Estudio asociado. |
+| `paciente_nombre` | `VARCHAR(200)` | No | — | Nombre completo desnormalizado. |
+| `tipo_examen` | `VARCHAR(50)` | No | — | Tipo de examen fotográfico. |
+| `confianza_global` | `FLOAT` | No | — | Confianza global de la sugerencia IA. |
+| `categoria_confianza` | `ENUM` | No | `'BAJA', 'MEDIA', 'ALTA'` | Categoría cualitativa de certeza. |
+| `segunda_opinion` | `BOOLEAN` | No | Default: `False` | `True` si requiere revisión prioritaria. |
+| `fecha_generacion` | `TIMESTAMP WITH TIME ZONE` | No | — | Fecha de generación por IA. |
+| `created_at` | `TIMESTAMP WITH TIME ZONE` | No | Default: `NOW()` | Fecha de inserción en cola. |
+
+### 3.3 Tabla: `rm_historial_paciente`
+Proyección cronológica del historial diagnóstico por paciente sin `JOIN`s.
+
+| Columna | Tipo de Dato | Nulo | Restricciones / Índices | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | PK | Identificador de entrada de historial. |
+| `paciente_id` | `UUID` | No | INDEX | Paciente propietario del historial. |
+| `estudio_id` | `UUID` | No | — | Estudio imagenológico asociado. |
+| `diagnostico_id` | `UUID` | No | — | Diagnóstico asociado. |
+| `fecha_estudio` | `TIMESTAMP WITH TIME ZONE` | No | — | Fecha de apertura del estudio. |
+| `tipo_examen` | `VARCHAR(50)` | No | — | Tipo de examen fotográfico. |
+| `estado_diagnostico` | `ENUM` | No | `'SUGERIDO_IA', 'EN_REVISION', 'VALIDADO', 'RECHAZADO'` | Estado clínico actual. |
+| `total_hallazgos` | `INTEGER` | No | — | Cantidad de hallazgos detectados. |
+| `confianza_global` | `FLOAT` | No | — | Confianza agregada de la IA. |
+| `odontologo_nombre` | `VARCHAR(200)` | Sí | — | Profesional que validó el diagnóstico. |
+| `fecha_validacion` | `TIMESTAMP WITH TIME ZONE` | Sí | — | Timestamp UTC de firma clínica. |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE` | No | Default: `NOW()` | Última actualización de la proyección. |
+
+### 3.4 Índices de Rendimiento para Métricas Dinámicas (RNF-01)
+Para garantizar consultas agregadas sub-15 ms (cumpliendo el presupuesto $p95 < 200\text{ ms}$):
+* `ix_diagnosticos_modelo_ml_id` sobre `diagnosticos(modelo_ml_id)`
+* `ix_inferencias_ia_modelo_ml_id` sobre `inferencias_ia(modelo_ml_id)`
+

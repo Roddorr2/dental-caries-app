@@ -570,12 +570,30 @@ paths:
                   $ref: '#/components/schemas/EstadisticasResponse'
                 title: Response Estadisticas Modelo Api V1 Modelos  Modelo Id  Estadisticas
                   Get
+        '404':
+          description: Modelo ML no encontrado
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/metricas/sistema:
+    get:
+      tags:
+      - Métricas del Sistema
+      summary: Métricas globales dinámicas del sistema CDSS
+      description: 'Calcula dinámicamente indicadores clínicos, de validación odontológica,
+        telemetría de inferencia (latencia promedio y p95 frente a SLAs RNF-01),
+        distribuciones de severidad/confianza/patologías y auditoría forense.'
+      operationId: metricas_globales_sistema_api_v1_metricas_sistema_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricasSistemaResponse'
   /health:
     get:
       tags:
@@ -708,18 +726,61 @@ components:
         total_diagnosticos:
           type: integer
           title: Total Diagnosticos
+        total_pendientes:
+          type: integer
+          default: 0
+          title: Total Pendientes
         total_validados:
           type: integer
           title: Total Validados
         total_rechazados:
           type: integer
           title: Total Rechazados
+        total_revisados:
+          type: integer
+          default: 0
+          title: Total Revisados
+        total_segunda_opinion:
+          type: integer
+          default: 0
+          title: Total Segunda Opinion
         tasa_validacion:
           type: number
           title: Tasa Validacion
         tasa_segunda_opinion:
           type: number
           title: Tasa Segunda Opinion
+        confianza_promedio:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Confianza Promedio
+        total_inferencias:
+          type: integer
+          default: 0
+          title: Total Inferencias
+        inferencias_completadas:
+          type: integer
+          default: 0
+          title: Inferencias Completadas
+        inferencias_fallidas:
+          type: integer
+          default: 0
+          title: Inferencias Fallidas
+        tasa_exito_inferencias:
+          type: number
+          default: 0.0
+          title: Tasa Exito Inferencias
+        latencia_promedio_ms:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latencia Promedio Ms
+        latencia_p95_ms:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latencia P95 Ms
       type: object
       required:
       - modelo_ml_id
@@ -731,15 +792,7 @@ components:
       - tasa_validacion
       - tasa_segunda_opinion
       title: EstadisticasResponse
-      description: "Response body para estadísticas de un modelo ML en producción.\n\
-        \nCalculadas sobre diagnósticos reales validados por odontólogos.\n\nAttributes\n\
-        ----------\nmodelo_ml_id : UUID\n    ID del modelo.\nnombre_modelo : str\n\
-        \    Nombre del modelo.\nversion : str\n    Versión del modelo.\ntotal_diagnosticos\
-        \ : int\n    Total de diagnósticos generados.\ntotal_validados : int\n   \
-        \ Total de diagnósticos validados por odontólogos.\ntotal_rechazados : int\n\
-        \    Total de diagnósticos rechazados.\ntasa_validacion : float\n    Tasa\
-        \ de validación (validados / total).\ntasa_segunda_opinion : float\n    Tasa\
-        \ de casos con confianza BAJA que requirieron segunda opinión."
+      description: "Response body para estadísticas dinámicas de un modelo ML en producción."
     EstudioCreate:
       properties:
         paciente_id:
@@ -1062,6 +1115,51 @@ components:
         \ Mensaje de error. None si no falló.\ncreated_at : datetime\n    Timestamp\
         \ de creación.\ncompleted_at : datetime | None\n    Timestamp de finalización.\
         \ None hasta completar o fallar."
+    MetricasSistemaResponse:
+      properties:
+        generado_en:
+          type: string
+          format: date-time
+          title: Generado En
+        resumen_clinico:
+          type: object
+          title: Resumen Clinico
+        resumen_diagnosticos:
+          type: object
+          title: Resumen Diagnosticos
+        rendimiento_ia:
+          type: object
+          title: Rendimiento Ia
+        distribucion_confianza:
+          type: object
+          additionalProperties:
+            type: integer
+          title: Distribucion Confianza
+        distribucion_severidad:
+          type: object
+          additionalProperties:
+            type: integer
+          title: Distribucion Severidad
+        distribucion_patologias:
+          type: object
+          additionalProperties:
+            type: integer
+          title: Distribucion Patologias
+        auditoria:
+          type: object
+          title: Auditoria
+      type: object
+      required:
+      - generado_en
+      - resumen_clinico
+      - resumen_diagnosticos
+      - rendimiento_ia
+      - distribucion_confianza
+      - distribucion_severidad
+      - distribucion_patologias
+      - auditoria
+      title: MetricasSistemaResponse
+      description: Métricas globales dinámicas del sistema CDSS calculadas sobre la fuente de verdad transaccional.
     ModeloResponse:
       properties:
         id:

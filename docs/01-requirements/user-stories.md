@@ -200,3 +200,24 @@ flowchart TD
   - **Cuando** el clínico consulta la vista general o el endpoint `GET /api/v1/estudios/`,
   - **Entonces** el sistema retorna la colección de estudios con badges de estado sin truncamiento (`COMPLETADO`, `EN ANÁLISIS`, `PENDIENTE`),
   - **Y** habilita accesos directos al visor de fotografías y al informe clínico CDSS.
+
+---
+
+### US-09: Observabilidad y Métricas Dinámicas del Sistema CDSS
+**Como** Auditor Clínico / Administrador del Sistema,  
+**Quiero** consultar métricas globales del sistema y métricas de desempeño en producción por modelo calculadas dinámicamente sobre los registros reales de la base de datos,  
+**Para** supervisar la tasa de aceptación odontológica, la carga clínica, la auditoría forense y el cumplimiento de los SLAs de latencia sin depender de datos estáticos ni seeders hardcodeados.
+
+#### Criterios de Aceptación (Gherkin):
+* **Escenario 1: Cálculo dinámico sin hardcodeo y actualización tras validación/rechazo**
+  - **Dado que** existen diagnósticos reales generados, validados y rechazados en la base de datos,
+  - **Cuando** un odontólogo valida o rechaza un diagnóstico pendiente y el auditor consulta `GET /api/v1/metricas/sistema` y `GET /api/v1/modelos/{id}/estadisticas`,
+  - **Entonces** el sistema recalcula dinámicamente `tasa_validacion = validados / (validados + rechazados)` y `tasa_segunda_opinion = casos_baja_confianza / total_generados`,
+  - **Y** actualiza los read models CQRS y registra el evento inmutable en `auditoria_diagnosticos` en la misma transacción.
+
+* **Escenario 2: Estado vacío seguro y telemetría de latencia SLA (RNF-01)**
+  - **Dado que** un modelo registrado no posee diagnósticos revisados aún (o existen inferencias completadas y fallidas registradas),
+  - **Cuando** se consultan las estadísticas del modelo o las métricas globales del sistema,
+  - **Entonces** el sistema responde HTTP `200 OK` sin errores de división por cero (`tasa_validacion = 0.0`, `total_revisados = 0`),
+  - **Y** reporta latencia promedio y percentil `p95` evaluados frente a los umbrales operativos ($\le 300\text{ ms}$ GPU / $\le 1500\text{ ms}$ CPU).
+
