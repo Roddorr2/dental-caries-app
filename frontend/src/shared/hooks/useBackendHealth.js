@@ -1,24 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
-import axios from 'axios';
-
-const resolveHealthUrl = () => {
-  const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-  return apiBase.replace(/\/api\/v1\/?$/, '') + '/health';
-};
+import { apiClient } from '../../api/client';
 
 /**
- * Consulta real y ligera contra GET /health del backend FastAPI.
- * Permite reflejar el estado real del servicio CDSS en la interfaz clínica.
+ * Consulta ligera contra GET /api/v1/estado del backend FastAPI.
+ * Usa la ruta versionada bajo /api/v1 (en lugar de /health) para evitar
+ * bloqueos de falsos positivos por bloqueadores de anuncios (ERR_BLOCKED_BY_CLIENT).
  */
 export const useBackendHealth = () => {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['system', 'health'],
     queryFn: async () => {
-      const response = await axios.get(resolveHealthUrl(), {
-        timeout: 4000,
-        headers: { Accept: 'application/json' },
+      return apiClient.get('/estado', {
+        timeout: 5000,
       });
-      return response.data;
     },
     refetchInterval: 30000,
     retry: 0,

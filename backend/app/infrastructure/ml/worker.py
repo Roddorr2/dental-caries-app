@@ -146,25 +146,11 @@ def ejecutar_inferencia(inferencia_id: UUID) -> None:
                     destino_tmp = tmp_root / f"{imagen.id}_{nombre_seguro}"
                     local_path = storage.download_to_path(ruta_almacenada, destino_tmp)
 
-                try:
-                    hallazgos = detector.detectar(
-                        ruta_imagen=str(local_path),
-                        imagen_id=imagen.id,
-                    )
-                    todos_los_hallazgos.extend(hallazgos)
-                except Exception as det_err:
-                    logger.warning(
-                        "Fallo en detector para imagen %s: %s. Usando detector mock de respaldo.",
-                        imagen.id,
-                        det_err,
-                    )
-                    from app.infrastructure.ml.mock_detector import MockYOLOv8Detector
-                    mock_det = MockYOLOv8Detector(modelo_ml_id=inferencia.modelo_ml_id)
-                    hallazgos = mock_det.detectar(
-                        str(local_path),
-                        imagen_id=imagen.id,
-                    )
-                    todos_los_hallazgos.extend(hallazgos)
+                hallazgos = detector.detectar(
+                    ruta_imagen=str(local_path),
+                    imagen_id=imagen.id,
+                )
+                todos_los_hallazgos.extend(hallazgos)
 
         tiempo_ms = (time.perf_counter() - inicio) * 1000
 

@@ -13,8 +13,6 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
   const [isHashing, setIsHashing] = useState(false);
   const [tipoVista, setTipoVista] = useState(TIPO_VISTA.OCLUSAL_MANDIBULAR);
   const [calidadSuficiente, setCalidadSuficiente] = useState(true);
-  const [nitidez, setNitidez] = useState(0.92);
-  const [iluminacion, setIluminacion] = useState(0.88);
   const [error, setError] = useState(null);
 
   const fileInputRef = useRef(null);
@@ -91,8 +89,6 @@ export const ImagenUploader = ({ onUpload, isLoading = false }) => {
     formData.append('file', selectedFile, selectedFile.name);
     formData.append('tipo_vista', tipoVista);
     formData.append('calidad_suficiente', String(calidadSuficiente));
-    formData.append('nitidez', String(Number(nitidez)));
-    formData.append('iluminacion', String(Number(iluminacion)));
 
     onUpload(formData);
   };
