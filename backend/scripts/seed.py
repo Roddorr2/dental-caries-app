@@ -26,32 +26,30 @@ Uso:
 
 import argparse
 import logging
+from pathlib import Path
 import sys
-import uuid
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-# Asegurar import de la app backend
-sys.path.insert(0, ".")
+# Asegurar import de la app backend y scripts hermanos
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = BACKEND_DIR.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
-from app.infrastructure.database.connection import SessionLocal
-import app.infrastructure.database.models as models
-from app.infrastructure.database.models import (
-    AuditoriaDiagnosticoORM,
-    AuditoriaEstudioORM,
-    DiagnosticoORM,
-    EstudioORM,
-    HallazgoORM,
-    ImagenIntraoralORM,
-    InferenciaIAORM,
-    ModeloMLORM,
-    OdontologoORM,
-    PacienteORM,
-    RMColaRevisionORM,
-    RMEstadisticasModeloORM,
-    RMHistorialPacienteORM,
+from app.infrastructure.database.connection import SessionLocal  # noqa: E402
+import app.infrastructure.database.models as models  # noqa: E402
+from app.infrastructure.storage.neon_image_storage import (  # noqa: E402
+    ImageStorageError,
+    NeonImageStorage,
+)
+from scripts.seed_bootstrap import (  # noqa: E402
+    SEED_NAMESPACE,
+    gen_uuid,
+    seed_modelos_ml,
+    seed_odontologos,
 )
 
 logging.basicConfig(
@@ -61,14 +59,39 @@ logging.basicConfig(
 )
 logger = logging.getLogger("dental_seeder")
 
-# Namespace determinista para generar UUIDs consistentes
-SEED_NAMESPACE = uuid.UUID("3f82a174-8b65-4f32-9cb1-e87f5492bc30")
-
-def gen_uuid(category: str, key: str) -> uuid.UUID:
-    """Genera un UUID v5 determinista basado en categoría y clave única."""
-    return uuid.uuid5(SEED_NAMESPACE, f"{category}:{key}")
-
 NOW = datetime.now(timezone.utc)
+
+DEFAULT_SAMPLES_DIR = REPO_ROOT / "frontend" / "public" / "samples"
+SAMPLE_IMAGE_KEYS: dict[str, str] = {
+    "sample_case_1.jpg": "samples/sample_case_1.jpg",
+    "sample_case_2.jpg": "samples/sample_case_2.jpg",
+    "sample_case_3.jpg": "samples/sample_case_3.jpg",
+}
+
+
+def upload_sample_images_to_storage(
+    storage: NeonImageStorage,
+    samples_dir: Path | None = None,
+) -> dict[str, str]:
+    """
+    Sube las fotografías clínicas de muestra a Neon Object Storage bajo keys
+    reales (`samples/sample_case_*.jpg`) sin slash inicial.
+    """
+    source_dir = samples_dir or DEFAULT_SAMPLES_DIR
+    uploaded: dict[str, str] = {}
+
+    logger.info("Subiendo imágenes de muestra a almacenamiento privado S3 desde %s...", source_dir)
+    for filename, object_key in SAMPLE_IMAGE_KEYS.items():
+        file_path = source_dir / filename
+        if not file_path.is_file():
+            raise FileNotFoundError(
+                f"No se encontró la imagen de muestra requerida: '{file_path}'."
+            )
+        storage.upload(object_key, file_path.read_bytes(), "image/jpeg")
+        uploaded[filename] = object_key
+        logger.info("  Subida: %s -> %s", filename, object_key)
+
+    return uploaded
 
 def limpiar_base_de_datos(db: Session) -> None:
     """Elimina datos de prueba en orden topológico seguro de claves foráneas."""
@@ -92,162 +115,6 @@ def limpiar_base_de_datos(db: Session) -> None:
         db.execute(text(f"TRUNCATE TABLE {tabla} CASCADE;"))
     db.commit()
     logger.info("Base de datos limpia y lista para sembrado.")
-
-
-def seed_odontologos(db: Session) -> dict[str, models.OdontologoORM]:
-    """Siembra odontólogos colegiados."""
-    logger.info("Sembrando Odontólogos Colegiados...")
-    odontologos_data = [
-        {
-            "key": "mendoza",
-            "colegiatura": "48291",
-            "nombres": "Carlos Enrique",
-            "apellidos": "Mendoza Alva",
-            "autorizado": True,
-        },
-        {
-            "key": "vega",
-            "colegiatura": "39182",
-            "nombres": "Patricia Elena",
-            "apellidos": "Vega Morales",
-            "autorizado": True,
-        },
-        {
-            "key": "salazar",
-            "colegiatura": "51204",
-            "nombres": "Andrés Fernando",
-            "apellidos": "Salazar Benavides",
-            "autorizado": True,
-        },
-        {
-            "key": "ramos",
-            "colegiatura": "62019",
-            "nombres": "Lucía Beatriz",
-            "apellidos": "Ramos Chávez",
-            "autorizado": False,  # Odontóloga residente/pasante
-        },
-    ]
-
-    result = {}
-    for data in odontologos_data:
-        oid = gen_uuid("odontologo", data["colegiatura"])
-        obj = db.query(models.OdontologoORM).filter_by(id=oid).first()
-        if not obj:
-            obj = models.OdontologoORM(
-                id=oid,
-                nombres=data["nombres"],
-                apellidos=data["apellidos"],
-                numero_colegiatura=data["colegiatura"],
-                autorizado_validar=data["autorizado"],
-                created_at=NOW - timedelta(days=120),
-            )
-            db.add(obj)
-        else:
-            obj.nombres = data["nombres"]
-            obj.apellidos = data["apellidos"]
-            obj.numero_colegiatura = data["colegiatura"]
-            obj.autorizado_validar = data["autorizado"]
-        result[data["key"]] = obj
-
-    db.commit()
-    logger.info("  %d odontólogos listos.", len(result))
-    return result
-
-
-def seed_modelos_ml(db: Session) -> dict[str, models.ModeloMLORM]:
-    """Siembra modelos de Deep Learning y Machine Learning."""
-    logger.info("Sembrando Modelos ML/DL...")
-    modelos_data = [
-        {
-            "key": "yolo_v8n",
-            "nombre": "YOLOv8n-DentalCaries",
-            "version": "1.2.0",
-            "tipo": "YOLO",
-            "f1_score": 0.924,
-            "precision_score": 0.941,
-            "recall_score": 0.908,
-            "ruta_archivo": "models/production/yolov8n_dental_caries_v1.2.0.pt",
-            "aprobado_produccion": True,
-            "created_at": NOW - timedelta(days=90),
-        },
-        {
-            "key": "yolo_v8s",
-            "nombre": "YOLOv8s-DentalCaries-HiRes",
-            "version": "2.0.1",
-            "tipo": "YOLO",
-            "f1_score": 0.948,
-            "precision_score": 0.957,
-            "recall_score": 0.939,
-            "ruta_archivo": "models/staging/yolov8s_dental_caries_v2.0.1.pt",
-            "aprobado_produccion": False,
-            "created_at": NOW - timedelta(days=20),
-        },
-        {
-            "key": "svm_hog",
-            "nombre": "SVM-DentalClassifier-HOG",
-            "version": "0.9.4",
-            "tipo": "SVM",
-            "f1_score": 0.812,
-            "precision_score": 0.835,
-            "recall_score": 0.791,
-            "ruta_archivo": "models/baseline/svm_hog_texture_v0.9.4.joblib",
-            "aprobado_produccion": False,
-            "created_at": NOW - timedelta(days=150),
-        },
-        {
-            "key": "rf_texture",
-            "nombre": "RandomForest-Dental-Texture",
-            "version": "1.0.0",
-            "tipo": "RANDOM_FOREST",
-            "f1_score": 0.837,
-            "precision_score": 0.849,
-            "recall_score": 0.826,
-            "ruta_archivo": "models/baseline/rf_lbp_texture_v1.0.0.joblib",
-            "aprobado_produccion": False,
-            "created_at": NOW - timedelta(days=140),
-        },
-        {
-            "key": "mobilenet_v3",
-            "nombre": "MobileNetV3-Intraoral-Screening",
-            "version": "1.1.0",
-            "tipo": "MOBILENET",
-            "f1_score": 0.865,
-            "precision_score": 0.880,
-            "recall_score": 0.851,
-            "ruta_archivo": "models/mobile/mobilenetv3_intraoral_v1.1.0.onnx",
-            "aprobado_produccion": False,
-            "created_at": NOW - timedelta(days=60),
-        },
-    ]
-
-    result = {}
-    for data in modelos_data:
-        mid = gen_uuid("modelo", f"{data['nombre']}:{data['version']}")
-        obj = db.query(models.ModeloMLORM).filter_by(id=mid).first()
-        if not obj:
-            obj = models.ModeloMLORM(
-                id=mid,
-                nombre=data["nombre"],
-                version=data["version"],
-                tipo=data["tipo"],
-                f1_score=data["f1_score"],
-                precision_score=data["precision_score"],
-                recall_score=data["recall_score"],
-                ruta_archivo=data["ruta_archivo"],
-                aprobado_produccion=data["aprobado_produccion"],
-                created_at=data["created_at"],
-            )
-            db.add(obj)
-        else:
-            obj.f1_score = data["f1_score"]
-            obj.precision_score = data["precision_score"]
-            obj.recall_score = data["recall_score"]
-            obj.aprobado_produccion = data["aprobado_produccion"]
-        result[data["key"]] = obj
-
-    db.commit()
-    logger.info("  %d modelos ML listos.", len(result))
-    return result
 
 
 def seed_pacientes(db: Session) -> dict[str, models.PacienteORM]:
@@ -378,106 +245,108 @@ def seed_pacientes(db: Session) -> dict[str, models.PacienteORM]:
     return result
 
 
+ESTUDIOS_SPECS = [
+    {
+        "key": "estudio_mariana",
+        "paciente_key": "mariana",
+        "tipo_examen": "OCLUSAL_MANDIBULAR",
+        "estado": "PROCESADO",
+        "img_vista": "OCLUSAL_MANDIBULAR",
+        "img_formato": "JPG",
+        "img_ruta": SAMPLE_IMAGE_KEYS["sample_case_1.jpg"],
+        "img_hash": "a1b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0",
+        "nitidez": 0.94,
+        "iluminacion": 0.88,
+    },
+    {
+        "key": "estudio_diego",
+        "paciente_key": "diego",
+        "tipo_examen": "OCLUSAL_MAXILAR",
+        "estado": "PROCESADO",
+        "img_vista": "OCLUSAL_MAXILAR",
+        "img_formato": "JPG",
+        "img_ruta": SAMPLE_IMAGE_KEYS["sample_case_2.jpg"],
+        "img_hash": "b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef010",
+        "nitidez": 0.92,
+        "iluminacion": 0.91,
+    },
+    {
+        "key": "estudio_roberto",
+        "paciente_key": "roberto",
+        "tipo_examen": "OCLUSAL_MAXILAR",
+        "estado": "PROCESADO",
+        "img_vista": "OCLUSAL_MAXILAR",
+        "img_formato": "JPG",
+        "img_ruta": SAMPLE_IMAGE_KEYS["sample_case_2.jpg"],
+        "img_hash": "c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef01200",
+        "nitidez": 0.89,
+        "iluminacion": 0.84,
+    },
+    {
+        "key": "estudio_guillermo",
+        "paciente_key": "guillermo",
+        "tipo_examen": "OCLUSAL_MANDIBULAR",
+        "estado": "PROCESADO",
+        "img_vista": "OCLUSAL_MANDIBULAR",
+        "img_formato": "JPG",
+        "img_ruta": SAMPLE_IMAGE_KEYS["sample_case_1.jpg"],
+        "img_hash": "d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0123000",
+        "nitidez": 0.95,
+        "iluminacion": 0.92,
+    },
+    {
+        "key": "estudio_elena",
+        "paciente_key": "elena",
+        "tipo_examen": "SERIE_COMPLETA",
+        "estado": "PROCESADO",
+        "img_vista": "OCLUSAL_MAXILAR",
+        "img_formato": "JPG",
+        "img_ruta": SAMPLE_IMAGE_KEYS["sample_case_2.jpg"],
+        "img_hash": "e5f67890123456789abcdef0123456789abcdef0123456789abcdef012340000",
+        "nitidez": 0.91,
+        "iluminacion": 0.87,
+    },
+    {
+        "key": "estudio_valeria",
+        "paciente_key": "valeria",
+        "tipo_examen": "OCLUSAL_MANDIBULAR",
+        "estado": "PROCESADO",
+        "img_vista": "OCLUSAL_MANDIBULAR",
+        "img_formato": "JPG",
+        "img_ruta": SAMPLE_IMAGE_KEYS["sample_case_1.jpg"],
+        "img_hash": "f67890123456789abcdef0123456789abcdef0123456789abcdef01234500000",
+        "nitidez": 0.93,
+        "iluminacion": 0.90,
+    },
+    {
+        "key": "estudio_carmen",
+        "paciente_key": "carmen",
+        "tipo_examen": "FRONTAL_VESTIBULAR",
+        "estado": "PROCESADO",
+        "img_vista": "FRONTAL_VESTIBULAR",
+        "img_formato": "JPG",
+        "img_ruta": SAMPLE_IMAGE_KEYS["sample_case_3.jpg"],
+        "img_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "nitidez": 0.96,
+        "iluminacion": 0.94,
+    },
+    {
+        "key": "estudio_jorge",
+        "paciente_key": "jorge",
+        "tipo_examen": "LATERAL_DERECHA",
+        "estado": "PENDIENTE",
+        "img_vista": None,  # Aún sin imágenes cargadas
+    },
+]
+
+
 def seed_estudios_e_imagenes(
     db: Session, pacientes: dict[str, models.PacienteORM]
 ) -> tuple[dict[str, models.EstudioORM], dict[str, models.ImagenIntraoralORM]]:
-    """Siembra estudios imagenológicos e imágenes intraorales con fotos reales."""
+    """Siembra estudios imagenológicos e imágenes intraorales apuntando a keys reales en S3."""
     logger.info("Sembrando Estudios e Imágenes Intraorales...")
 
-    # Mapeo de casos clínicos
-    estudios_specs = [
-        {
-            "key": "estudio_mariana",
-            "paciente_key": "mariana",
-            "tipo_examen": "OCLUSAL_MANDIBULAR",
-            "estado": "PROCESADO",
-            "img_vista": "OCLUSAL_MANDIBULAR",
-            "img_formato": "JPG",
-            "img_ruta": "/samples/sample_case_1.jpg",
-            "img_hash": "a1b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0",
-            "nitidez": 0.94,
-            "iluminacion": 0.88,
-        },
-        {
-            "key": "estudio_diego",
-            "paciente_key": "diego",
-            "tipo_examen": "OCLUSAL_MAXILAR",
-            "estado": "PROCESADO",
-            "img_vista": "OCLUSAL_MAXILAR",
-            "img_formato": "JPG",
-            "img_ruta": "/samples/sample_case_2.jpg",
-            "img_hash": "b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef010",
-            "nitidez": 0.92,
-            "iluminacion": 0.91,
-        },
-        {
-            "key": "estudio_roberto",
-            "paciente_key": "roberto",
-            "tipo_examen": "OCLUSAL_MAXILAR",
-            "estado": "PROCESADO",
-            "img_vista": "OCLUSAL_MAXILAR",
-            "img_formato": "JPG",
-            "img_ruta": "/samples/sample_case_2.jpg",
-            "img_hash": "c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef01200",
-            "nitidez": 0.89,
-            "iluminacion": 0.84,
-        },
-        {
-            "key": "estudio_guillermo",
-            "paciente_key": "guillermo",
-            "tipo_examen": "OCLUSAL_MANDIBULAR",
-            "estado": "PROCESADO",
-            "img_vista": "OCLUSAL_MANDIBULAR",
-            "img_formato": "JPG",
-            "img_ruta": "/samples/sample_case_1.jpg",
-            "img_hash": "d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0123000",
-            "nitidez": 0.95,
-            "iluminacion": 0.92,
-        },
-        {
-            "key": "estudio_elena",
-            "paciente_key": "elena",
-            "tipo_examen": "SERIE_COMPLETA",
-            "estado": "PROCESADO",
-            "img_vista": "OCLUSAL_MAXILAR",
-            "img_formato": "JPG",
-            "img_ruta": "/samples/sample_case_2.jpg",
-            "img_hash": "e5f67890123456789abcdef0123456789abcdef0123456789abcdef012340000",
-            "nitidez": 0.91,
-            "iluminacion": 0.87,
-        },
-        {
-            "key": "estudio_valeria",
-            "paciente_key": "valeria",
-            "tipo_examen": "OCLUSAL_MANDIBULAR",
-            "estado": "PROCESADO",
-            "img_vista": "OCLUSAL_MANDIBULAR",
-            "img_formato": "JPG",
-            "img_ruta": "/samples/sample_case_1.jpg",
-            "img_hash": "f67890123456789abcdef0123456789abcdef0123456789abcdef01234500000",
-            "nitidez": 0.93,
-            "iluminacion": 0.90,
-        },
-        {
-            "key": "estudio_carmen",
-            "paciente_key": "carmen",
-            "tipo_examen": "FRONTAL_VESTIBULAR",
-            "estado": "PROCESADO",
-            "img_vista": "FRONTAL_VESTIBULAR",
-            "img_formato": "JPG",
-            "img_ruta": "/samples/sample_case_3.jpg",
-            "img_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            "nitidez": 0.96,
-            "iluminacion": 0.94,
-        },
-        {
-            "key": "estudio_jorge",
-            "paciente_key": "jorge",
-            "tipo_examen": "LATERAL_DERECHA",
-            "estado": "PENDIENTE",
-            "img_vista": None,  # Aún sin imágenes cargadas
-        },
-    ]
+    estudios_specs = ESTUDIOS_SPECS
 
     estudios_res = {}
     imagenes_res = {}
@@ -950,17 +819,30 @@ def seed_estadisticas_modelos(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Seeder Idempotente para Dental App Local")
+    parser = argparse.ArgumentParser(description="Seeder Idempotente para Dental App (Demo + Neon Storage)")
     parser.add_argument(
         "--reset",
         action="store_true",
         help="Limpia todas las tablas antes de sembrar los datos",
     )
+    parser.add_argument(
+        "--samples-dir",
+        type=Path,
+        default=None,
+        help="Directorio opcional donde residen sample_case_1/2/3.jpg",
+    )
     args = parser.parse_args()
+
+    try:
+        storage = NeonImageStorage()
+        upload_sample_images_to_storage(storage, samples_dir=args.samples_dir)
+    except (ImageStorageError, FileNotFoundError) as exc:
+        logger.error("No se pudieron subir las imágenes de muestra al almacenamiento privado: %s", exc)
+        sys.exit(1)
 
     db = SessionLocal()
     try:
-        logger.info("=== INICIANDO SEEDER CLÍNICO LOCAL (DENTAL APP) ===")
+        logger.info("=== INICIANDO SEEDER CLÍNICO DEMO (DENTAL APP) ===")
         if args.reset:
             limpiar_base_de_datos(db)
 
