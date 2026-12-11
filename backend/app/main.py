@@ -95,6 +95,7 @@ def on_shutdown() -> None:
 
 
 @app.get("/health", tags=["Health"])
+@app.get(f"{Settings.API_V1_PREFIX}/estado", tags=["Health"])
 def health_check() -> dict:
     """
     Verifica que el servidor está corriendo.

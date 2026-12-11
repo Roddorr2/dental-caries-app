@@ -160,3 +160,67 @@ def test_agregar_imagen_cleans_up_storage_on_domain_conflict(monkeypatch):
     storage.upload.assert_called_once()
     uploaded_key = storage.upload.call_args.args[0]
     storage.delete.assert_called_once_with(uploaded_key)
+
+
+def test_health_and_estado_routes_are_registered():
+    from app.main import app, health_check
+
+    paths = {route.path for route in app.routes}
+    assert "/health" in paths
+    assert "/api/v1/estado" in paths
+    payload = health_check()
+    assert payload["status"] == "ok"
+
+
+def test_worker_registers_failure_instead_of_mock_fallback(monkeypatch, tmp_path):
+    from app.infrastructure.ml import worker
+
+    img_file = tmp_path / "molar.png"
+    img_file.write_bytes(_make_image_bytes("PNG"))
+
+    inferencia_id = uuid4()
+    estudio_id = uuid4()
+    modelo_id = uuid4()
+    imagen_id = uuid4()
+
+    db = MagicMock()
+    servicio = MagicMock()
+    inferencia = SimpleNamespace(id=inferencia_id, estudio_id=estudio_id, modelo_ml_id=modelo_id)
+    imagen = SimpleNamespace(
+        id=imagen_id,
+        calidad=SimpleNamespace(suficiente=True),
+        ruta_almacenamiento=SimpleNamespace(value=str(img_file)),
+    )
+    estudio = SimpleNamespace(id=estudio_id, imagenes=[imagen])
+
+    class FailingDetector:
+        def __init__(self, **_kwargs):
+            pass
+
+        def detectar(self, **_kwargs):
+            raise RuntimeError("Fallo real del detector YOLO")
+
+    monkeypatch.setattr(worker, "SessionLocal", lambda: db)
+    monkeypatch.setattr(worker, "_build_servicio", lambda _db: servicio)
+    monkeypatch.setattr(worker, "YOLOv8Detector", FailingDetector)
+    monkeypatch.setattr(
+        worker,
+        "SQLAlchemyInferenciaRepository",
+        lambda _db: SimpleNamespace(get_by_id=lambda _id: inferencia),
+    )
+    monkeypatch.setattr(
+        worker,
+        "SQLAlchemyEstudioRepository",
+        lambda _db: SimpleNamespace(get_by_id=lambda _id: estudio),
+    )
+    monkeypatch.setattr(
+        worker,
+        "SQLAlchemyModeloMLRepository",
+        lambda _db: SimpleNamespace(_db=MagicMock(query=lambda *_a, **_k: MagicMock(get=lambda _id: None))),
+    )
+
+    worker.ejecutar_inferencia(inferencia_id)
+
+    servicio.completar_analisis.assert_not_called()
+    servicio.registrar_fallo.assert_called_once()
+    assert "Fallo real del detector YOLO" in servicio.registrar_fallo.call_args.kwargs["error_mensaje"]
