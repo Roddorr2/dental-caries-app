@@ -107,7 +107,7 @@ jobs:
           docker run -d --name ci-minio -p 9000:9000 \
             -e MINIO_ROOT_USER=minioadmin \
             -e MINIO_ROOT_PASSWORD=minioadmin \
-            quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
+            cgr.dev/chainguard/minio:latest server /tmp/data
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:9000/minio/health/live > /dev/null; then
               echo "MinIO listo."
