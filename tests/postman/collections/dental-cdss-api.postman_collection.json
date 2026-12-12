@@ -1,0 +1,898 @@
+{
+  "info": {
+    "_postman_id": "d3a7a100-c011-4ec7-9000-000000000001",
+    "name": "Dental Caries CDSS — API Quality Gate Suite",
+    "description": "Suite completa de contrato, Happy Path clínico E2E y validaciones negativas para la API FastAPI del CDSS de detección de caries dental.\n\nCubre:\n1. Health & Observability (/health, /api/v1/estado, catálogo modelos y odontólogos)\n2. Pacientes (registro 201, duplicado 409, consulta 200)\n3. Estudios e Imágenes S3 (PENDIENTE, rechazo .dcm 422, carga JPG real 201, descarga directa URL firmada 200, deduplicación SHA-256 409)\n4. Inferencia IA & Diagnóstico (202 Accepted, polling real hasta COMPLETADO, PROCESADO, diagnóstico SUGERIDO_IA + hallazgos + cola CQRS)\n5. Validación Clínica, Auditoría & Métricas (validar 200, irreversibilidad 409, VALIDADO, salida de cola, métricas dinámicas y estadísticas de modelo)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('Nunca devuelve error 5xx del servidor', function () {",
+          "  pm.expect(pm.response.code).to.be.below(500);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Health & Observability",
+      "item": [
+        {
+          "name": "Health Check Raíz (/health)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Respuesta status ok y versión presente', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('ok');",
+                  "  pm.expect(json.version).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Latencia menor a 2000ms', () => {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "Health Check Versionado (/api/v1/estado)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Status operativo sin bloqueo de AdBlock', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('ok');",
+                  "  pm.expect(json).to.have.property('version');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/estado"
+          }
+        },
+        {
+          "name": "Listar Modelos ML Registrados",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Existe al menos un modelo YOLO aprobado para producción', () => {",
+                  "  const modelos = pm.response.json();",
+                  "  pm.expect(modelos).to.be.an('array').and.not.empty;",
+                  "  const aprobado = modelos.find(m => m.aprobado_produccion === true && m.tipo === 'YOLO');",
+                  "  pm.expect(aprobado, 'Debe existir un modelo YOLO aprobado').to.be.an('object');",
+                  "  pm.expect(aprobado.f1_score).to.be.at.least(0.85);",
+                  "  pm.collectionVariables.set('modelo_ml_id', aprobado.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/modelos/"
+          }
+        },
+        {
+          "name": "Listar Odontólogos Autorizados",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Existe al menos un odontólogo colegiado autorizado', () => {",
+                  "  const odontologos = pm.response.json();",
+                  "  pm.expect(odontologos).to.be.an('array').and.not.empty;",
+                  "  const autorizado = odontologos.find(o => o.autorizado_validar === true);",
+                  "  pm.expect(autorizado, 'Debe existir un odontólogo autorizado').to.be.an('object');",
+                  "  pm.collectionVariables.set('odontologo_id', autorizado.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/diagnosticos/odontologos"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Pacientes (BC1)",
+      "item": [
+        {
+          "name": "Registrar Paciente Válido",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const dni = String(Math.floor(10000000 + Math.random() * 89999999));",
+                  "pm.collectionVariables.set('paciente_dni', dni);",
+                  "pm.collectionVariables.set('paciente_email', `newman.${dni}@clinica.pe`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Devuelve UUID de paciente', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.id).to.match(/^[0-9a-f-]{36}$/i);",
+                  "  pm.collectionVariables.set('paciente_id', json.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dni\": \"{{paciente_dni}}\",\n  \"nombres\": \"Sofía Alejandra\",\n  \"apellidos\": \"Rojas Paredes\",\n  \"fecha_nacimiento\": \"1997-08-21\",\n  \"sexo\": \"F\",\n  \"telefono\": \"987654321\",\n  \"email\": \"{{paciente_email}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/pacientes/"
+          }
+        },
+        {
+          "name": "Rechazar Paciente con DNI Duplicado (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 Conflict por DNI duplicado', () => pm.response.to.have.status(409));",
+                  "pm.test('Incluye detalle de conflicto de dominio', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.detail).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dni\": \"{{paciente_dni}}\",\n  \"nombres\": \"Duplicado\",\n  \"apellidos\": \"Test\",\n  \"fecha_nacimiento\": \"1997-08-21\",\n  \"sexo\": \"F\",\n  \"telefono\": \"987654321\",\n  \"email\": \"duplicado@clinica.pe\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/pacientes/"
+          }
+        },
+        {
+          "name": "Consultar Paciente por ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Datos persistidos coinciden y estado ACTIVO', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.id).to.eql(pm.collectionVariables.get('paciente_id'));",
+                  "  pm.expect(json.dni).to.eql(pm.collectionVariables.get('paciente_dni'));",
+                  "  pm.expect(json.estado).to.eql('ACTIVO');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/pacientes/{{paciente_id}}"
+          }
+        },
+        {
+          "name": "Listar Pacientes Activos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('El paciente creado aparece en el listado', () => {",
+                  "  const lista = pm.response.json();",
+                  "  pm.expect(lista).to.be.an('array');",
+                  "  const encontrado = lista.find(p => p.id === pm.collectionVariables.get('paciente_id'));",
+                  "  pm.expect(encontrado).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/pacientes/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Estudios e Imágenes S3 (BC2)",
+      "item": [
+        {
+          "name": "Crear Estudio en PENDIENTE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Devuelve UUID del estudio', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.id).to.match(/^[0-9a-f-]{36}$/i);",
+                  "  pm.collectionVariables.set('estudio_id', json.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paciente_id\": \"{{paciente_id}}\",\n  \"tipo_examen\": \"OCLUSAL_MANDIBULAR\",\n  \"region_examinada\": \"Molares inferiores\",\n  \"observaciones\": \"Estudio generado por Newman Quality Gate\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/estudios/"
+          }
+        },
+        {
+          "name": "Verificar Estudio Inicial en PENDIENTE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Estudio en estado PENDIENTE y sin imágenes', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.id).to.eql(pm.collectionVariables.get('estudio_id'));",
+                  "  pm.expect(json.estado_procesamiento).to.eql('PENDIENTE');",
+                  "  pm.expect(json.imagenes).to.be.an('array').that.is.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/estudios/{{estudio_id}}"
+          }
+        },
+        {
+          "name": "Rechazar Archivo Formato Inválido .dcm (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 Unprocessable Entity en formato no soportado', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('Mensaje de error descriptivo', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.detail).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/invalid_scan.dcm"
+                },
+                {
+                  "key": "tipo_vista",
+                  "value": "OCLUSAL_MANDIBULAR",
+                  "type": "text"
+                },
+                {
+                  "key": "calidad_suficiente",
+                  "value": "true",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/v1/estudios/{{estudio_id}}/imagenes"
+          }
+        },
+        {
+          "name": "Subir Fotografía Clínica JPG Real a S3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Respuesta incluye SHA-256, formato JPG y URL firmada', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.id).to.match(/^[0-9a-f-]{36}$/i);",
+                  "  pm.expect(json.formato).to.eql('JPG');",
+                  "  pm.expect(json.nombre_archivo).to.eql('clinical_caries_sample.jpg');",
+                  "  pm.expect(json.hash_sha256).to.match(/^[0-9a-f]{64}$/i);",
+                  "  pm.expect(json.url).to.match(/^https?:\\/\\//);",
+                  "  pm.expect(json.url_expires_at).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('imagen_id', json.id);",
+                  "  pm.collectionVariables.set('imagen_sha256', json.hash_sha256);",
+                  "  pm.collectionVariables.set('signed_image_url', json.url);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/clinical_caries_sample.jpg"
+                },
+                {
+                  "key": "tipo_vista",
+                  "value": "OCLUSAL_MANDIBULAR",
+                  "type": "text"
+                },
+                {
+                  "key": "calidad_suficiente",
+                  "value": "true",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/v1/estudios/{{estudio_id}}/imagenes"
+          }
+        },
+        {
+          "name": "Descargar Imagen Real desde URL Firmada S3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('URL firmada responde 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Content-Type es image/jpeg y payload binario válido', () => {",
+                  "  const ct = pm.response.headers.get('Content-Type') || '';",
+                  "  pm.expect(ct.toLowerCase()).to.include('image/jpeg');",
+                  "  pm.expect(pm.response.responseSize).to.be.above(10000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{signed_image_url}}"
+          }
+        },
+        {
+          "name": "Rechazar Imagen Duplicada por SHA-256 (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 Conflict por hash SHA-256 duplicado', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/clinical_caries_sample.jpg"
+                },
+                {
+                  "key": "tipo_vista",
+                  "value": "OCLUSAL_MANDIBULAR",
+                  "type": "text"
+                },
+                {
+                  "key": "calidad_suficiente",
+                  "value": "true",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/v1/estudios/{{estudio_id}}/imagenes"
+          }
+        },
+        {
+          "name": "Confirmar Persistencia de Imagen en Estudio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Estudio conserva exactamente 1 imagen con SHA-256 y URL firmada', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.imagenes).to.be.an('array').with.lengthOf(1);",
+                  "  pm.expect(json.imagenes[0].id).to.eql(pm.collectionVariables.get('imagen_id'));",
+                  "  pm.expect(json.imagenes[0].hash_sha256).to.eql(pm.collectionVariables.get('imagen_sha256'));",
+                  "  pm.expect(json.imagenes[0].url).to.match(/^https?:\\/\\//);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/estudios/{{estudio_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Inferencia IA & Diagnóstico CDSS (BC3)",
+      "item": [
+        {
+          "name": "Solicitar Análisis IA (CDSS)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('poll_count', '0');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 202 Accepted', () => pm.response.to.have.status(202));",
+                  "pm.test('Devuelve inferencia_id y modelo_ml_id', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.inferencia_id).to.match(/^[0-9a-f-]{36}$/i);",
+                  "  pm.expect(json.modelo_ml_id).to.match(/^[0-9a-f-]{36}$/i);",
+                  "  pm.collectionVariables.set('inferencia_id', json.inferencia_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{baseUrl}}/api/v1/estudios/{{estudio_id}}/analisis"
+          }
+        },
+        {
+          "name": "Consultar Estado de Inferencia IA",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const pollCount = parseInt(pm.collectionVariables.get('poll_count') || '0', 10) + 1;",
+                  "const maxPolls = parseInt(pm.environment.get('maxPollAttempts') || '30', 10);",
+                  "const delayMs = parseInt(pm.environment.get('pollDelayMs') || '1500', 10);",
+                  "pm.collectionVariables.set('poll_count', String(pollCount));",
+                  "",
+                  "const setNext = (pm.execution && pm.execution.setNextRequest) ? pm.execution.setNextRequest.bind(pm.execution) : postman.setNextRequest;",
+                  "",
+                  "if ((json.estado === 'PENDIENTE' || json.estado === 'EN_PROCESO') && pollCount < maxPolls) {",
+                  "  setTimeout(() => {}, delayMs);",
+                  "  setNext('Consultar Estado de Inferencia IA');",
+                  "} else {",
+                  "  pm.test('Inferencia completada exitosamente (COMPLETADO)', () => {",
+                  "    pm.expect(json.estado, `Error inferencia: ${json.error_mensaje || 'ninguno'}`).to.eql('COMPLETADO');",
+                  "    pm.expect(json.tiempo_ms).to.be.a('number').and.above(0);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/inferencias/{{inferencia_id}}"
+          }
+        },
+        {
+          "name": "Verificar Estudio en Estado PROCESADO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Estudio cambió a PROCESADO', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.estado_procesamiento).to.eql('PROCESADO');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/estudios/{{estudio_id}}"
+          }
+        },
+        {
+          "name": "Obtener Último Diagnóstico del Estudio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve diagnostico_id válido', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.id).to.match(/^[0-9a-f-]{36}$/i);",
+                  "  pm.collectionVariables.set('diagnostico_id', json.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/diagnosticos/estudio/{{estudio_id}}/ultimo"
+          }
+        },
+        {
+          "name": "Consultar Detalle de Diagnóstico Sugerido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Diagnóstico SUGERIDO_IA con hallazgos y bboxes válidos', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.estado).to.eql('SUGERIDO_IA');",
+                  "  pm.expect(json.confianza_global).to.be.within(0, 1);",
+                  "  pm.expect(json.hallazgos).to.be.an('array').and.not.empty;",
+                  "  json.hallazgos.forEach(h => {",
+                  "    pm.expect(['CARIES', 'FRACTURA', 'CALCULO_DENTAL']).to.include(h.tipo_patologia);",
+                  "    pm.expect(['LEVE', 'MODERADA', 'SEVERA']).to.include(h.severidad);",
+                  "    pm.expect(h.confianza).to.be.within(0, 1);",
+                  "    pm.expect(h.bbox_width).to.be.above(0);",
+                  "    pm.expect(h.bbox_height).to.be.above(0);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/diagnosticos/{{diagnostico_id}}"
+          }
+        },
+        {
+          "name": "Verificar Diagnóstico en Cola de Revisión CQRS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('El diagnóstico aparece en /diagnosticos/pendientes', () => {",
+                  "  const cola = pm.response.json();",
+                  "  pm.expect(cola).to.be.an('array');",
+                  "  const entry = cola.find(item => item.diagnostico_id === pm.collectionVariables.get('diagnostico_id'));",
+                  "  pm.expect(entry, 'El diagnóstico debe figurar en la cola CQRS').to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/diagnosticos/pendientes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Validación Clínica, Auditoría & Métricas",
+      "item": [
+        {
+          "name": "Validar Diagnóstico como Odontólogo Autorizado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Confirmación de validación clínica', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.detail).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"odontologo_id\": \"{{odontologo_id}}\",\n  \"notas\": \"Validación clínica confirmada en suite Newman: caries oclusal activa corroborada.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/diagnosticos/{{diagnostico_id}}/validar"
+          }
+        },
+        {
+          "name": "Verificar Irreversibilidad al Re-validar (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 Conflict: diagnóstico validado es irreversible', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"odontologo_id\": \"{{odontologo_id}}\",\n  \"notas\": \"Intento inválido de doble validación\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/diagnosticos/{{diagnostico_id}}/validar"
+          }
+        },
+        {
+          "name": "Confirmar Estado Final VALIDADO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Diagnóstico persistido en VALIDADO con fecha y notas', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.estado).to.eql('VALIDADO');",
+                  "  pm.expect(json.fecha_validacion).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.notas_validacion).to.include('Validación clínica confirmada en suite Newman');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/diagnosticos/{{diagnostico_id}}"
+          }
+        },
+        {
+          "name": "Confirmar Salida de Cola de Revisión",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Diagnóstico validado ya no aparece en pendientes', () => {",
+                  "  const cola = pm.response.json();",
+                  "  const stillPending = cola.find(item => item.diagnostico_id === pm.collectionVariables.get('diagnostico_id'));",
+                  "  pm.expect(stillPending).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/diagnosticos/pendientes"
+          }
+        },
+        {
+          "name": "Verificar Métricas Globales del Sistema y Auditoría",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Métricas dinámicas reflejan operación, inferencia y auditoría', () => {",
+                  "  const m = pm.response.json();",
+                  "  pm.expect(m.resumen_clinico.pacientes_totales).to.be.at.least(1);",
+                  "  pm.expect(m.resumen_clinico.estudios_procesados).to.be.at.least(1);",
+                  "  pm.expect(m.resumen_clinico.imagenes_totales).to.be.at.least(1);",
+                  "  pm.expect(m.resumen_diagnosticos.total_validados).to.be.at.least(1);",
+                  "  pm.expect(m.rendimiento_ia.completadas).to.be.at.least(1);",
+                  "  pm.expect(m.auditoria.total_eventos_auditoria).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/metricas/sistema"
+          }
+        },
+        {
+          "name": "Verificar Estadísticas Dinámicas del Modelo ML",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Estadísticas del modelo reflejan al menos 1 diagnóstico validado', () => {",
+                  "  const stats = pm.response.json();",
+                  "  pm.expect(stats).to.be.an('array').and.not.empty;",
+                  "  pm.expect(stats[0].total_validados).to.be.at.least(1);",
+                  "  pm.expect(stats[0].inferencias_completadas).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/modelos/{{modelo_ml_id}}/estadisticas"
+          }
+        }
+      ]
+    }
+  ]
+}

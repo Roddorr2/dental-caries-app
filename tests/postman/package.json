@@ -1,0 +1,15 @@
+{
+  "name": "dental-cdss-postman-suite",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Suite de pruebas de contrato e integración API con Postman y Newman para Dental Caries CDSS",
+  "scripts": {
+    "test:local": "newman run collections/dental-cdss-api.postman_collection.json -e environments/local.postman_environment.json --working-dir . -r cli,htmlextra,junit --reporter-htmlextra-export reports/newman-report.html --reporter-junit-export reports/newman-junit.xml --bail",
+    "test:ci": "newman run collections/dental-cdss-api.postman_collection.json -e environments/ci.postman_environment.json --working-dir . -r cli,htmlextra,junit --reporter-htmlextra-export reports/newman-report.html --reporter-junit-export reports/newman-junit.xml",
+    "test:smoke": "newman run collections/dental-cdss-api.postman_collection.json --folder \"01 - Health & Observability\" -e environments/production.postman_environment.json --working-dir . -r cli"
+  },
+  "devDependencies": {
+    "newman": "^6.2.1",
+    "newman-reporter-htmlextra": "^1.23.1"
+  }
+}
