@@ -18,8 +18,9 @@ Versión: 1.0 — Abril 2026
 
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes import diagnosticos, estudios, inferencias, metricas, modelos, pacientes
 from app.core.config.settings import Settings
@@ -61,6 +62,22 @@ app.include_router(modelos.router,      prefix=Settings.API_V1_PREFIX)
 app.include_router(metricas.router,     prefix=Settings.API_V1_PREFIX)
 
 
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Captura errores no controlados para evitar fugas de implementación en producción."""
+    logger.error(
+        "Error interno no controlado en %s %s: %s",
+        request.method,
+        request.url.path,
+        exc,
+        exc_info=True,
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Error interno del servidor. Intenta nuevamente más tarde."},
+    )
+
+
 @app.on_event("startup")
 def on_startup() -> None:
     """
@@ -80,6 +97,14 @@ def on_startup() -> None:
     except Exception as e:
         logger.error("No se pudo conectar a PostgreSQL: %s", e)
         raise
+
+    try:
+        from app.infrastructure.ml.yolo_detector import resolve_model_path
+
+        resolved_model = resolve_model_path()
+        logger.info("Modelo detector ML verificado en: %s", resolved_model)
+    except FileNotFoundError as exc:
+        logger.error("Modelo detector ML no disponible al iniciar: %s", exc)
 
     logger.info(
         "Endpoints disponibles en: http://localhost:8000%s",
@@ -108,5 +133,4 @@ def health_check() -> dict:
     return {
         "status": "ok",
         "version": app.version,
-        "debug": Settings.DEBUG,
     }

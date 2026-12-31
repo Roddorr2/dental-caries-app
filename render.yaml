@@ -3,7 +3,7 @@ services:
     name: dental-cdss-backend
     runtime: docker
     dockerfilePath: backend/Dockerfile
-    dockerContext: backend
+    dockerContext: .
     plan: free
     region: oregon
     branch: main
@@ -14,7 +14,7 @@ services:
       - key: SECRET_KEY
         sync: false
       - key: MODEL_PATH
-        value: /opt/render/project/src/ml/models/best.pt
+        value: /app/ml/models/best.pt
       - key: MODEL_CONFIDENCE_THRESHOLD
         value: "0.40"
       - key: ALLOWED_ORIGINS

@@ -1,0 +1,33 @@
+# Exclude everything outside backend/ and ml/models/best.pt so Docker builds
+# with repo-root context stay lightweight and never leak secrets or datasets.
+.git
+.github
+.idea
+.vscode
+.env
+.env.*
+dataset
+docs
+frontend
+notebooks
+tests
+*.zip
+*.tar.gz
+*.log
+
+# Include only the production YOLO weights under ml/
+ml/*
+!ml/models
+ml/models/*
+!ml/models/best.pt
+
+# Exclude local dev/test artifacts inside backend/
+backend/.venv
+backend/venv
+backend/.env
+backend/.env.*
+backend/.idea
+backend/.pytest_cache
+backend/**/__pycache__
+backend/**/*.py[cod]
+backend/tests

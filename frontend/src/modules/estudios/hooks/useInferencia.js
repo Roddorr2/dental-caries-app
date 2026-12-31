@@ -29,13 +29,16 @@ export function useInferencia(inferenciaId, estudioId = null) {
     refetchIntervalInBackground: true,
   });
 
-  // Efecto para invalidar el estudio cuando se complete la inferencia
+  // Efecto para invalidar el estudio cuando finalice o falle la inferencia
   useEffect(() => {
-    if (query.data?.estado === 'COMPLETADO') {
+    const estado = query.data?.estado;
+    if (estado === 'COMPLETADO' || estado === 'FALLIDO') {
       if (estudioId) {
         queryClient.invalidateQueries({ queryKey: ['estudio', estudioId] });
       }
-      queryClient.invalidateQueries({ queryKey: ['cola_revision'] });
+      if (estado === 'COMPLETADO') {
+        queryClient.invalidateQueries({ queryKey: ['cola_revision'] });
+      }
     }
   }, [query.data?.estado, estudioId, queryClient]);
 
