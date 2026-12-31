@@ -1,23 +1,26 @@
-# Playwright E2E — Happy Path Clínico Completo
+# Playwright E2E & UI Tests — Dental Caries CDSS
 
-Suite End-to-End con **Playwright** ejecutada contra el stack real completo (**React + FastAPI + PostgreSQL + S3/MinIO + YOLOv8n**, sin mocks).
+Suite automatizada con **Playwright** sobre el stack real completo (**React + FastAPI + PostgreSQL + S3/MinIO + YOLOv8n**, cero mocks).
 
-## Escenario verificado (`specs/happy-path.spec.js`)
-1. Verificar estado operativo del backend desde la UI (`/api/v1/estado`, sin falso "Servidor Desconectado").
-2. Registrar paciente válido desde `/pacientes`.
-3. Crear estudio en estado `PENDIENTE` desde `/estudios/nuevo`.
-4. Subir fotografía clínica JPG real (`fixtures/clinical_caries_sample.jpg`) y verificar carga visual real (`naturalWidth > 0`) desde la URL firmada S3.
-5. Solicitar análisis IA (`Analizar con CDSS`) y esperar finalización real del worker YOLOv8n (`best.pt`).
-6. Abrir diagnóstico sugerido, verificar imagen firmada cargada y bounding boxes SVG renderizados.
-7. Validar diagnóstico como odontólogo colegiado autorizado y confirmar transición a `VALIDADO`.
-8. Verificar métricas dinámicas y auditoría en `/admin/auditoria-modelo` con **cero respuestas HTTP 5xx** en toda la sesión.
+El script `scripts/run-e2e.js` carga automáticamente `../../.env.test`, levanta MinIO/FastAPI/Vite si no están corriendo, migra y siembra `dental_app_test`, ejecuta Playwright, genera los reportes y apaga todo limpiamente al terminar.
 
-## Ejecución local
-```bash
-cd tests/e2e
-npm install
-npx playwright install chromium
+## Scripts disponibles (`cd tests/e2e`)
 
-# Con backend (puerto 8000) y frontend (puerto 4173 o 3000) corriendo:
-E2E_BASE_URL=http://127.0.0.1:3000 npm test
-```
+| Comando | Qué ejecuta |
+| --- | --- |
+| `npm test` | Suite completa (Happy Path E2E + UI Smoke) en headless + genera reportes |
+| `npm run test:headed` | Suite completa viendo Chromium en vivo |
+| `npm run test:ui` | Abre **Playwright UI Mode** interactivo con todo el stack real levantado |
+| `npm run test:e2e` | Solo Happy Path clínico completo (`specs/happy-path.spec.js`) |
+| `npm run test:e2e:headed` | Solo Happy Path viendo Chromium en vivo |
+| `npm run test:ui-spec` | Solo tests rápidos de UI, navegación, formularios y 404/403 (`specs/ui-smoke.spec.js`) |
+| `npm run test:ui-spec:headed` | Solo tests de UI viendo Chromium en vivo |
+| `npm run test:report` | Ejecuta toda la suite y abre automáticamente el reporte HTML |
+| `npm run report` | Abre el último reporte HTML (`playwright-report/`) |
+| `npm run test:ci` | Ejecuta `playwright test` directo (para GitHub Actions donde el stack ya está levantado) |
+
+## Reportes generados
+- **HTML interactivo:** `tests/e2e/playwright-report/index.html`
+- **JUnit XML:** `tests/e2e/test-results/playwright-junit.xml`
+- **JSON:** `tests/e2e/test-results/playwright-results.json`
+- **Capturas, video y trace:** `tests/e2e/test-results/` (automático ante cualquier fallo)

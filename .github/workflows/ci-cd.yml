@@ -403,7 +403,7 @@ jobs:
         working-directory: tests/e2e
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
-        run: npm test
+        run: npm run test:ci
 
       - name: Mostrar logs de backend y frontend si Playwright falla
         if: failure()
