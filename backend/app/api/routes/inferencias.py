@@ -13,6 +13,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.schemas.inferencia_schemas import InferenciaResponse
 from app.core.config.dependencies import get_inferencia_repository
+from app.core.security.inference_sanitizer import (
+    sanitize_public_error_message,
+    sanitize_worker_id,
+)
 from app.domain.inferencias.value_objects import InferenciaId
 from app.infrastructure.repositories.inferencia_repo import SQLAlchemyInferenciaRepository
 
@@ -60,10 +64,10 @@ def obtener_inferencia(
         estudio_id=inferencia.estudio_id,
         modelo_ml_id=inferencia.modelo_ml_id,
         estado=inferencia.estado.value,
-        worker_id=inferencia.worker_id.value if inferencia.worker_id else None,
+        worker_id=sanitize_worker_id(inferencia.worker_id.value if inferencia.worker_id else None),
         gpu_utilizada=inferencia.gpu_utilizada,
         tiempo_ms=inferencia.tiempo_inferencia.valor_ms if inferencia.tiempo_inferencia else None,
-        error_mensaje=inferencia.error_mensaje,
+        error_mensaje=sanitize_public_error_message(inferencia.error_mensaje),
         created_at=inferencia.created_at,
         completed_at=inferencia.completed_at,
     )

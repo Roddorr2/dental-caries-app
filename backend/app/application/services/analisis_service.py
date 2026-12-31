@@ -170,17 +170,15 @@ class ServicioAnalisisImagenologico:
         error_mensaje: str,
     ) -> None:
         """
-        Registra un fallo en el pipeline de inferencia.
-
-        Llamado por el worker cuando el modelo ML lanza una excepción.
-        El estudio queda en EN_ANALISIS para reintento manual.
+        Registra un fallo en el pipeline de inferencia y libera el estudio
+        del estado EN_ANALISIS para permitir reintento o nuevas cargas.
 
         Parameters
         ----------
         inferencia_id : InferenciaId
             ID de la inferencia fallida.
         error_mensaje : str
-            Descripción del error ocurrido.
+            Descripción segura del error ocurrido.
 
         Raises
         ------
@@ -195,3 +193,13 @@ class ServicioAnalisisImagenologico:
 
         inferencia.fallar(error_mensaje=error_mensaje)
         self._inferencia_repo.save(inferencia)
+
+        estudio = self._estudio_repo.get_by_id(EstudioId(inferencia.estudio_id))
+        if estudio is not None and estudio.estado_procesamiento.es_en_analisis():
+            diagnosticos_previos = self._diagnostico_repo.get_by_estudio_id(
+                EstudioId(estudio.id)
+            )
+            estudio.revertir_analisis(
+                restaurar_a_procesado=bool(diagnosticos_previos)
+            )
+            self._estudio_repo.save(estudio)

@@ -264,6 +264,8 @@ export const EstudioDetail = () => {
           inferencia={inferencia}
           onVerDiagnostico={handleOpenLatestDiagnosis}
           isOpeningDiagnosis={isOpeningDiagnosis}
+          onReintentar={handleTriggerAnalysis}
+          isRetrying={solicitarAnalisisMutation.isPending}
         />
       )}
 

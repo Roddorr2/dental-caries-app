@@ -19,7 +19,9 @@ services:
       retries: 5
 
   backend:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: dental_backend
     restart: unless-stopped
     depends_on:
@@ -30,7 +32,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dental_app_db}
       SECRET_KEY: ${SECRET_KEY}
-      MODEL_PATH: ${MODEL_PATH:-/ml/models/best.pt}
+      MODEL_PATH: ${MODEL_PATH:-/app/ml/models/best.pt}
       MODEL_CONFIDENCE_THRESHOLD: ${MODEL_CONFIDENCE_THRESHOLD:-0.40}
       DEBUG: ${DEBUG:-False}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}

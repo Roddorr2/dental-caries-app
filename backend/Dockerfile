@@ -8,11 +8,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY backend/requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY backend/ .
+COPY ml/models/best.pt /app/ml/models/best.pt
+
+ENV MODEL_PATH=/app/ml/models/best.pt
 
 EXPOSE 8000
 

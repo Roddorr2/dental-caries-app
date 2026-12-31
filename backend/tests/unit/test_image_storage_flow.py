@@ -172,7 +172,8 @@ def test_health_and_estado_routes_are_registered():
     assert payload["status"] == "ok"
 
 
-def test_worker_registers_failure_instead_of_mock_fallback(monkeypatch, tmp_path):
+def test_worker_registers_failure_instead_of_mock_fallback(monkeypatch, tmp_path, caplog):
+    from app.core.security.inference_sanitizer import GENERIC_INFERENCE_FAILURE_MESSAGE
     from app.infrastructure.ml import worker
 
     img_file = tmp_path / "molar.png"
@@ -219,8 +220,13 @@ def test_worker_registers_failure_instead_of_mock_fallback(monkeypatch, tmp_path
         lambda _db: SimpleNamespace(_db=MagicMock(query=lambda *_a, **_k: MagicMock(get=lambda _id: None))),
     )
 
-    worker.ejecutar_inferencia(inferencia_id)
+    with caplog.at_level("ERROR"):
+        worker.ejecutar_inferencia(inferencia_id)
 
     servicio.completar_analisis.assert_not_called()
     servicio.registrar_fallo.assert_called_once()
-    assert "Fallo real del detector YOLO" in servicio.registrar_fallo.call_args.kwargs["error_mensaje"]
+    public_msg = servicio.registrar_fallo.call_args.kwargs["error_mensaje"]
+    assert public_msg == GENERIC_INFERENCE_FAILURE_MESSAGE
+    assert "YOLO" not in public_msg
+    assert "Fallo real del detector YOLO" not in public_msg
+    assert "Fallo real del detector YOLO" in caplog.text

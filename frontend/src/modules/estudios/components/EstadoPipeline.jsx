@@ -1,12 +1,27 @@
 import React from 'react';
-import { Loader2, CheckCircle2, XCircle, Cpu, Clock, HardDrive } from 'lucide-react';
+import { Loader2, CheckCircle2, XCircle, Cpu, Clock, HardDrive, RotateCcw } from 'lucide-react';
 import { formatLatency } from '../../../utils/formatters';
+
+const formatWorkerLabel = (workerId) => {
+  if (!workerId) return 'Asignado';
+  const match = /^cdss-worker-([0-9a-f]{8})$/i.exec(String(workerId).trim());
+  if (match) {
+    return `CDSS-${match[1].slice(0, 6).toUpperCase()}`;
+  }
+  return 'Nodo CDSS';
+};
 
 /**
  * EstadoPipeline
  * Muestra el estado del pipeline de inferencia IA en tiempo real (inline).
  */
-export const EstadoPipeline = ({ inferencia, onVerDiagnostico = null, isOpeningDiagnosis = false }) => {
+export const EstadoPipeline = ({
+  inferencia,
+  onVerDiagnostico = null,
+  isOpeningDiagnosis = false,
+  onReintentar = null,
+  isRetrying = false,
+}) => {
   if (!inferencia) return null;
 
   const { estado, worker_id, gpu_utilizada, tiempo_ms, error_mensaje } = inferencia;
@@ -49,6 +64,18 @@ export const EstadoPipeline = ({ inferencia, onVerDiagnostico = null, isOpeningD
             {isOpeningDiagnosis ? 'Abriendo diagnóstico...' : 'Revisar Diagnóstico'}
           </button>
         )}
+
+        {isFailed && onReintentar && (
+          <button
+            type="button"
+            onClick={onReintentar}
+            disabled={isRetrying}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded text-xs font-medium hover:bg-slate-800 transition-colors shadow-sm disabled:opacity-60"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{isRetrying ? 'Reintentando...' : 'Reintentar Análisis'}</span>
+          </button>
+        )}
       </div>
 
       {/* Indicadores técnicos de ejecución */}
@@ -74,16 +101,18 @@ export const EstadoPipeline = ({ inferencia, onVerDiagnostico = null, isOpeningD
           <div>
             <span className="text-[10px] text-slate-400 block uppercase">Nodo Asignado</span>
             <span className="text-slate-700 font-medium truncate max-w-[120px]">
-              {worker_id ? `#${worker_id.slice(0, 8)}` : 'Asignado'}
+              {formatWorkerLabel(worker_id)}
             </span>
           </div>
         </div>
       </div>
 
       {/* Mensaje de error si falló */}
-      {isFailed && error_mensaje && (
-        <div className="p-3 bg-rose-50 border border-rose-200 rounded text-xs text-rose-800 font-mono">
-          <strong>Fallo:</strong> {error_mensaje}
+      {isFailed && (
+        <div className="p-3 bg-rose-50 border border-rose-200 rounded text-xs text-rose-800 font-sans">
+          <strong>Incidencia:</strong>{' '}
+          {error_mensaje ||
+            'No se pudo completar el análisis del estudio. Intenta nuevamente en unos momentos.'}
         </div>
       )}
     </div>
