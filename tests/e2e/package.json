@@ -1,0 +1,21 @@
+{
+  "name": "dental-cdss-e2e-playwright",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pruebas End-to-End y de UI con Playwright sobre React + FastAPI + PostgreSQL + S3 reales para Dental Caries CDSS",
+  "scripts": {
+    "test": "node scripts/run-e2e.js",
+    "test:e2e": "node scripts/run-e2e.js specs/happy-path.spec.js",
+    "test:e2e:headed": "node scripts/run-e2e.js specs/happy-path.spec.js --headed",
+    "test:ui-spec": "node scripts/run-e2e.js specs/ui-smoke.spec.js",
+    "test:ui-spec:headed": "node scripts/run-e2e.js specs/ui-smoke.spec.js --headed",
+    "test:headed": "node scripts/run-e2e.js --headed",
+    "test:ui": "node scripts/run-e2e.js --ui",
+    "test:report": "node scripts/run-e2e.js --open-report",
+    "test:ci": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0"
+  }
+}

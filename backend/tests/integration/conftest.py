@@ -27,6 +27,9 @@ DEFAULT_TEST_DATABASE_URL = (
     "postgresql+psycopg2://postgres:123456789@localhost:5432/dental_app_test"
 )
 
+# Cargar .env.test local si existe (sin sobreescribir variables ya inyectadas por CI/shell)
+load_dotenv(REPO_ROOT / ".env.test", override=False)
+
 # 1. Resolver BD de prueba ANTES de importar settings/connection/app
 test_database_url = os.getenv("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
 if "neon.tech" in test_database_url and os.getenv("ALLOW_REMOTE_TEST_DB") != "1":
