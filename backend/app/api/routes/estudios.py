@@ -21,6 +21,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
 from PIL import Image, UnidentifiedImageError
+from pydantic import ValidationError
 from app.infrastructure.ml.worker import ejecutar_inferencia
 
 from app.api.schemas.estudio_schemas import (
@@ -277,8 +278,11 @@ def agregar_imagen(
             nitidez=nitidez,
             iluminacion=iluminacion,
         )
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Los metadatos de la imagen clínica no son válidos.",
+        ) from exc
 
     file_bytes = file.file.read()
     original_name, formato, content_type = _validate_image_upload(file, file_bytes)

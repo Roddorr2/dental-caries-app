@@ -14,6 +14,7 @@ Requiere:
     pip install ultralytics
 """
 
+import logging
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -27,7 +28,12 @@ from app.domain.diagnosticos.value_objects import (
     TipoPatologia,
 )
 
+logger = logging.getLogger(__name__)
+
 _CONFIDENCE_THRESHOLD = settings.MODEL_CONFIDENCE_THRESHOLD
+_BACKEND_DIR = Path(__file__).resolve().parents[3]
+_REPO_ROOT = _BACKEND_DIR.parent
+_DEFAULT_MODEL_FILENAME = "best.pt"
 
 _CLASS_MAP: dict[int, str] = {
     0: "CARIES",  # caries_permanente (D)
@@ -67,6 +73,72 @@ def _confianza_a_severidad(confianza: float) -> str:
     return "LEVE"
 
 
+def _expand_path_candidates(raw_path: str) -> list[Path]:
+    """Expande una ruta declarada en posibles ubicaciones relativas al backend o raíz."""
+    base = Path(raw_path)
+    candidates = [base]
+    if not base.is_absolute():
+        candidates.extend(
+            [
+                _BACKEND_DIR / base,
+                _REPO_ROOT / base,
+                Path("..") / base,
+            ]
+        )
+    return candidates
+
+
+def resolve_model_path(model_path: str | None = None) -> Path:
+    """
+    Resuelve la ruta física del archivo de pesos del modelo detector.
+
+    Si la ruta almacenada en base de datos corresponde al modelo por defecto
+    (`best.pt`) pero proviene de otro entorno (p. ej. `../ml/models/best.pt`
+    sembrado localmente frente a `/app/ml/models/best.pt` en contenedor),
+    recurre a `settings.MODEL_PATH` y a las ubicaciones canónicas del despliegue.
+    """
+    candidates: list[Path] = []
+    if model_path:
+        candidates.extend(_expand_path_candidates(model_path))
+
+    allow_default_fallback = (
+        not model_path or Path(model_path).name == _DEFAULT_MODEL_FILENAME
+    )
+    if allow_default_fallback:
+        if settings.MODEL_PATH and settings.MODEL_PATH != model_path:
+            candidates.extend(_expand_path_candidates(settings.MODEL_PATH))
+        candidates.extend(
+            [
+                _BACKEND_DIR / "ml" / "models" / _DEFAULT_MODEL_FILENAME,
+                _REPO_ROOT / "ml" / "models" / _DEFAULT_MODEL_FILENAME,
+                Path("/app/ml/models") / _DEFAULT_MODEL_FILENAME,
+                Path("/ml/models") / _DEFAULT_MODEL_FILENAME,
+            ]
+        )
+
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = str(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        if candidate.is_file():
+            resolved = candidate.resolve()
+            if model_path and str(Path(model_path)) != key:
+                logger.warning(
+                    "Ruta de modelo configurada '%s' no encontrada; usando '%s'.",
+                    model_path,
+                    resolved,
+                )
+            return resolved
+
+    requested = model_path or settings.MODEL_PATH
+    raise FileNotFoundError(
+        f"Archivo de pesos del detector no disponible para '{requested}' "
+        f"(MODEL_PATH='{settings.MODEL_PATH}')."
+    )
+
+
 class YOLOv8Detector(IDetectorPatologias):
     """
     Adaptador YOLOv8 para detección de patologías dentales.
@@ -93,21 +165,7 @@ class YOLOv8Detector(IDetectorPatologias):
     ) -> None:
         from ultralytics import YOLO
 
-        ruta = model_path or settings.MODEL_PATH
-        p = Path(ruta)
-        if not p.exists():
-            # Intentar resolver relativamente si la aplicación se ejecuta desde la raíz o backend
-            posible_raiz = Path(__file__).resolve().parents[4] / "ml" / "models" / "best.pt"
-            if posible_raiz.exists():
-                ruta = str(posible_raiz)
-            elif (Path("..") / ruta).exists():
-                ruta = str(Path("..") / ruta)
-            else:
-                raise FileNotFoundError(
-                    f"Modelo YOLO no encontrado en '{ruta}'. "
-                    "Verifica MODEL_PATH en tu archivo .env."
-                )
-
+        ruta = str(resolve_model_path(model_path))
         self._model = YOLO(ruta)
         self._model_path = ruta
         self._modelo_ml_id = modelo_ml_id or uuid4()

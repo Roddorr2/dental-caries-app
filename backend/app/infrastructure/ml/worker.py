@@ -24,13 +24,17 @@ Flujo:
 
 import logging
 from pathlib import Path
-import socket
 import tempfile
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from app.application.services.analisis_service import ServicioAnalisisImagenologico
+from app.core.security.inference_sanitizer import (
+    NO_FINDINGS_MESSAGE,
+    build_worker_id,
+    classify_inference_exception,
+)
 from app.domain.inferencias.value_objects import InferenciaId
 from app.infrastructure.database.connection import SessionLocal
 from app.infrastructure.ml.yolo_detector import YOLOv8Detector
@@ -42,7 +46,7 @@ from app.infrastructure.storage.neon_image_storage import NeonImageStorage
 
 logger = logging.getLogger(__name__)
 
-_WORKER_ID = socket.gethostname()
+_WORKER_ID = build_worker_id()
 
 
 def _build_servicio(db: Session) -> ServicioAnalisisImagenologico:
@@ -157,7 +161,7 @@ def ejecutar_inferencia(inferencia_id: UUID) -> None:
         if not todos_los_hallazgos:
             servicio.registrar_fallo(
                 inferencia_id=inf_id,
-                error_mensaje="El modelo no detectó ninguna patología en las imágenes del estudio.",
+                error_mensaje=NO_FINDINGS_MESSAGE,
             )
             db.commit()
             logger.info("Inferencia %s: sin hallazgos detectados.", inferencia_id)
@@ -179,11 +183,12 @@ def ejecutar_inferencia(inferencia_id: UUID) -> None:
     except Exception as exc:
         db.rollback()
         logger.error("Inferencia %s falló: %s", inferencia_id, exc, exc_info=True)
+        safe_message = classify_inference_exception(exc)
         try:
             servicio = _build_servicio(db)
             servicio.registrar_fallo(
                 inferencia_id=InferenciaId(inferencia_id),
-                error_mensaje=str(exc),
+                error_mensaje=safe_message,
             )
             db.commit()
         except Exception as inner_exc:

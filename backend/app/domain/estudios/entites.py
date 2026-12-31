@@ -290,4 +290,29 @@ class EstudioImagenologico(AggregateRoot):
         self.updated_at = datetime.now(tz=timezone.utc)
         self.add_event(EstudioProcesado(estudio_id=self.id, paciente_id=self.paciente_id,))
 
+    def revertir_analisis(self, restaurar_a_procesado: bool = False) -> None:
+        """
+        Revierte un estudio que quedó EN_ANALISIS cuando la inferencia IA falla,
+        permitiendo reintentar el análisis o cargar nuevas fotografías.
+
+        Parameters
+        ----------
+        restaurar_a_procesado : bool
+            Si True (el estudio ya tenía un diagnóstico previo), vuelve a PROCESADO;
+            en caso contrario vuelve a PENDIENTE.
+
+        Raises
+        ------
+        DomainException
+            Si el estudio no está EN_ANALISIS.
+        """
+        if not self.estado_procesamiento.es_en_analisis():
+            raise DomainException(
+                f"Solo estudios en EN_ANALISIS pueden revertirse tras un fallo. "
+                f"Estado actual: {self.estado_procesamiento.value}"
+            )
+        nuevo_estado = "PROCESADO" if restaurar_a_procesado else "PENDIENTE"
+        self.estado_procesamiento = EstadoProcesamiento(value=nuevo_estado)
+        self.updated_at = datetime.now(tz=timezone.utc)
+
 
