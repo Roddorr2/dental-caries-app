@@ -4,14 +4,26 @@ solicitar_analisis.py
 Handler para SolicitarAnalisisIACommand.
 """
 
+from datetime import datetime, timedelta, timezone
+import logging
 from uuid import UUID
 
 from app.application.commands.solicitar_analisis import SolicitarAnalisisIACommand
+from app.core.security.inference_sanitizer import SERVICE_UNAVAILABLE_MESSAGE
 from app.domain.estudios.repository import IEstudioRepository
 from app.domain.estudios.value_objects import EstudioId
 from app.domain.inferencias.entities import InferenciaIA
 from app.domain.inferencias.repository import IInferenciaRepository
 from app.domain.shared.domain_exception import DomainException
+
+logger = logging.getLogger(__name__)
+_STALE_INFERENCE_TIMEOUT = timedelta(minutes=10)
+
+
+def _is_stale(created_at: datetime, now: datetime) -> bool:
+    ts = created_at if created_at.tzinfo is not None else created_at.replace(tzinfo=timezone.utc)
+    return (now - ts) > _STALE_INFERENCE_TIMEOUT
+
 
 class SolicitarAnalisisIAHandler:
     """
@@ -19,6 +31,7 @@ class SolicitarAnalisisIAHandler:
 
     Orquesta:
     1. Verificar que el estudio existe y puede ser analizado
+       (recupera automáticamente estudios huérfanos en EN_ANALISIS sin inferencia activa)
     2. Marcar estudio como EN_ANALISIS
     3. Crear InferenciaIA en estado PENDIENTE
     4. Persistir ambos agregados
@@ -51,6 +64,29 @@ class SolicitarAnalisisIAHandler:
             raise DomainException(
                 f"No existe el estudio con ID '{cmd.estudio_id}'."
             )
+
+        if estudio.estado_procesamiento.es_en_analisis():
+            now = datetime.now(timezone.utc)
+            inferencias = self._inferencia_repo.get_by_estudio_id(
+                EstudioId(cmd.estudio_id)
+            )
+            tiene_inferencia_activa = False
+            for inf in inferencias:
+                if inf.estado.es_pendiente() or inf.estado.es_en_proceso():
+                    if _is_stale(inf.created_at, now):
+                        if inf.estado.es_en_proceso():
+                            inf.fallar(error_mensaje=SERVICE_UNAVAILABLE_MESSAGE)
+                            self._inferencia_repo.save(inf)
+                    else:
+                        tiene_inferencia_activa = True
+
+            if not tiene_inferencia_activa:
+                logger.warning(
+                    "Estudio %s recuperado automáticamente de EN_ANALISIS sin inferencia activa.",
+                    cmd.estudio_id,
+                )
+                estudio.revertir_analisis(restaurar_a_procesado=False)
+
         if not estudio.puede_ser_analizado():
             raise DomainException(
                 f"El estudio no puede iniciar análisis. "

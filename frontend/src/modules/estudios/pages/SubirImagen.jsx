@@ -58,9 +58,10 @@ export const SubirImagen = () => {
       // Redirigir al detalle del estudio para monitorear pipeline inline
       navigate(`/estudios/${estudioId}?inferencia_id=${inferenciaId}`);
     } catch (err) {
-      const msg = err.message || 'Error al solicitar el análisis clínico con CDSS.';
+      const msg = err.message || 'No se pudo iniciar el análisis clínico. Intenta nuevamente.';
       setErrorMessage(msg);
       addToast?.({ type: 'error', title: 'No se pudo iniciar el análisis', message: msg });
+      refetch();
     }
   };
 
@@ -152,7 +153,9 @@ export const SubirImagen = () => {
               isLoading={solicitarAnalisisMutation.isPending}
               className="w-full sm:w-auto shadow-sm"
             >
-              Analizar con CDSS
+              {estudio?.estado_procesamiento === 'EN_ANALISIS'
+                ? 'Reintentar con CDSS'
+                : 'Analizar con CDSS'}
             </Button>
           </div>
         )}

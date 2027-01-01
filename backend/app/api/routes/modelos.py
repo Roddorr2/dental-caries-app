@@ -89,6 +89,6 @@ def estadisticas_modelo(
     if not resultados:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Modelo ML con ID '{modelo_id}' no encontrado.",
+            detail="No se encontró el modelo de análisis solicitado.",
         )
     return [EstadisticasResponse(**r) for r in resultados]

@@ -19,11 +19,19 @@ Versión: 1.0 — Abril 2026
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes import diagnosticos, estudios, inferencias, metricas, modelos, pacientes
 from app.core.config.settings import Settings
+from app.core.security.error_humanizer import (
+    DEFAULT_SERVER_ERROR_MESSAGE,
+    humanize_domain_error,
+    humanize_validation_errors,
+    humanize_value_error,
+)
+from app.domain.shared.domain_exception import DomainException
 
 logging.basicConfig(
     level=logging.DEBUG if Settings.DEBUG else logging.INFO,
@@ -40,6 +48,7 @@ app = FastAPI(
         "SVM/RF con HOG+LBP (comparación)."
     ),
     version="1.0.0",
+    debug=Settings.DEBUG,
     docs_url="/docs",
     redoc_url="/redoc",
     contact={"name": "Rodrigo"},
@@ -62,6 +71,57 @@ app.include_router(modelos.router,      prefix=Settings.API_V1_PREFIX)
 app.include_router(metricas.router,     prefix=Settings.API_V1_PREFIX)
 
 
+@app.exception_handler(RequestValidationError)
+async def request_validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """Traduce errores de validación Pydantic/FastAPI a español clínico claro."""
+    logger.warning(
+        "Validación de request fallida en %s %s: %s",
+        request.method,
+        request.url.path,
+        exc.errors(),
+    )
+    return JSONResponse(
+        status_code=422,
+        content={"detail": humanize_validation_errors(exc.errors())},
+    )
+
+
+@app.exception_handler(DomainException)
+async def domain_exception_handler(
+    request: Request, exc: DomainException
+) -> JSONResponse:
+    """Traduce cualquier DomainException no capturada en ruta a un 409 amigable."""
+    logger.warning(
+        "Regla de dominio rechazada en %s %s: %s",
+        request.method,
+        request.url.path,
+        exc,
+    )
+    return JSONResponse(
+        status_code=409,
+        content={"detail": humanize_domain_error(exc)},
+    )
+
+
+@app.exception_handler(ValueError)
+async def value_error_exception_handler(
+    request: Request, exc: ValueError
+) -> JSONResponse:
+    """Traduce cualquier ValueError de dominio a un 422 amigable."""
+    logger.warning(
+        "Valor inválido en %s %s: %s",
+        request.method,
+        request.url.path,
+        exc,
+    )
+    return JSONResponse(
+        status_code=422,
+        content={"detail": humanize_value_error(exc)},
+    )
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Captura errores no controlados para evitar fugas de implementación en producción."""
@@ -74,7 +134,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     )
     return JSONResponse(
         status_code=500,
-        content={"detail": "Error interno del servidor. Intenta nuevamente más tarde."},
+        content={"detail": DEFAULT_SERVER_ERROR_MESSAGE},
     )
 
 

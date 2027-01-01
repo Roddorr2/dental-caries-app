@@ -10,6 +10,7 @@ Endpoints:
     POST /diagnosticos/{id}/rechazar       → rechazar diagnóstico
 """
 
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -32,6 +33,7 @@ from app.core.config.dependencies import (
     get_event_bus,
     get_odontologo_repository,
 )
+from app.core.security.error_humanizer import humanize_domain_error
 from app.domain.diagnosticos.value_objects import DiagnosticoId
 from app.domain.estudios.value_objects import EstudioId
 from app.domain.shared.domain_exception import DomainException
@@ -39,6 +41,7 @@ from app.infrastructure.events.event_bus import InMemoryEventBus
 from app.infrastructure.repositories.diagnostico_repo import SQLAlchemyDiagnosticoRepository
 from app.infrastructure.repositories.odontologo_repo import SQLAlchemyOdontologoRepository
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/diagnosticos", tags=["Diagnósticos"])
 
 
@@ -121,7 +124,7 @@ def obtener_ultimo_diagnostico_estudio(
     if not diagnosticos:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"No hay diagnósticos para el estudio '{estudio_id}'.",
+            detail="Este estudio aún no cuenta con un diagnóstico generado.",
         )
     return {"id": str(diagnosticos[0].id)}
 
@@ -157,7 +160,7 @@ def obtener_diagnostico(
     if diagnostico is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Diagnóstico con ID '{diagnostico_id}' no encontrado.",
+            detail="No se encontró el diagnóstico solicitado.",
         )
     return DiagnosticoResponse(
         id=diagnostico.id,
@@ -237,7 +240,11 @@ def validar_diagnostico(
         return {"detail": "Diagnóstico validado correctamente."}
     except DomainException as e:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        logger.warning("No se pudo validar diagnóstico %s: %s", diagnostico_id, e)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=humanize_domain_error(e),
+        ) from e
 
 
 @router.post(
@@ -287,4 +294,8 @@ def rechazar_diagnostico(
         return {"detail": "Diagnóstico rechazado correctamente."}
     except DomainException as e:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        logger.warning("No se pudo rechazar diagnóstico %s: %s", diagnostico_id, e)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=humanize_domain_error(e),
+        ) from e

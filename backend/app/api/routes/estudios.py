@@ -44,6 +44,7 @@ from app.core.config.dependencies import (
     get_modelo_repository,
     get_paciente_repository,
 )
+from app.core.security.error_humanizer import humanize_domain_error
 from app.domain.estudios.value_objects import EstudioId
 from app.domain.shared.domain_exception import DomainException
 from app.infrastructure.database.models.diagnostico_model import ModeloMLORM
@@ -219,7 +220,11 @@ def crear_estudio(
         return {"id": str(estudio_id)}
     except DomainException as e:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        logger.warning("No se pudo crear estudio: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=humanize_domain_error(e),
+        ) from e
 
 
 @router.get(
@@ -239,7 +244,7 @@ def obtener_estudio(
     if estudio is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Estudio con ID '{estudio_id}' no encontrado.",
+            detail="No se encontró el estudio fotográfico solicitado.",
         )
     return EstudioResponse(
         id=estudio.id,
@@ -323,11 +328,15 @@ def agregar_imagen(
         db.commit()
     except DomainException as e:
         db.rollback()
+        logger.warning("No se pudo agregar imagen al estudio %s: %s", estudio_id, e)
         try:
             storage.delete(object_key)
         except ImageStorageError:
             logger.warning("No se pudo eliminar objeto huérfano '%s' tras conflicto de dominio.", object_key)
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=humanize_domain_error(e),
+        ) from e
     except Exception:
         db.rollback()
         try:
@@ -399,4 +408,8 @@ def solicitar_analisis(
         return {"inferencia_id": str(inferencia_id), "modelo_ml_id": str(modelo_id)}
     except DomainException as e:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        logger.warning("No se pudo iniciar análisis para estudio %s: %s", estudio_id, e)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=humanize_domain_error(e),
+        ) from e
