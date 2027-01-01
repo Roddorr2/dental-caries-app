@@ -57,7 +57,7 @@ def obtener_inferencia(
     if inferencia is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Inferencia con ID '{inferencia_id}' no encontrada.",
+            detail="No se encontró el registro de análisis solicitado.",
         )
     return InferenciaResponse(
         id=inferencia.id,
