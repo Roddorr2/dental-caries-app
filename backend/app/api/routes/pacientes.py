@@ -9,6 +9,7 @@ Endpoints:
     GET  /pacientes/{id}     → obtener paciente por ID
 """
 
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -17,10 +18,15 @@ from app.api.schemas.pacientes_schemas import PacienteCreate, PacienteResponse
 from app.application.commands.registrar_paciente import RegistrarPacienteCommand
 from app.application.handlers.registrar_paciente import RegistrarPacienteHandler
 from app.core.config.dependencies import DBSession, get_paciente_repository
+from app.core.security.error_humanizer import (
+    humanize_domain_error,
+    humanize_value_error,
+)
 from app.domain.pacientes.value_objects import PacienteId
 from app.domain.shared.domain_exception import DomainException
 from app.infrastructure.repositories.paciente_repo import SQLAlchemyPacienteRepository
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/pacientes", tags=["Pacientes"])
 
 
@@ -72,10 +78,18 @@ def registrar_paciente(
         return {"id": str(paciente_id)}
     except DomainException as e:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        logger.warning("Conflicto al registrar paciente: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=humanize_domain_error(e),
+        ) from e
     except ValueError as e:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+        logger.warning("Datos inválidos al registrar paciente: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=humanize_value_error(e),
+        ) from e
 
 
 @router.get(
@@ -151,7 +165,7 @@ def obtener_paciente(
     if paciente is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Paciente con ID '{paciente_id}' no encontrado.",
+            detail="No se encontró el paciente solicitado.",
         )
     return PacienteResponse(
         id=paciente.id,
